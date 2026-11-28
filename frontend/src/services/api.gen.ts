@@ -1426,7 +1426,7 @@ export interface paths {
         /**
          * Health Check Db
          * @description Readiness check: does a real query against Supabase succeed right now?
-         *     Suitable for a Cloud Run readiness probe once deployed there — a failure
+         *     Suitable for a readiness probe — a failure
          *     here should stop new traffic being routed to this instance, not restart
          *     it (the underlying cause is almost never fixed by a restart).
          */

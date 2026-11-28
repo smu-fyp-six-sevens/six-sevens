@@ -11934,7 +11934,7 @@
     },
     "/health/db": {
       "get": {
-        "description": "Readiness check: does a real query against Supabase succeed right now?\nSuitable for a Cloud Run readiness probe once deployed there \u2014 a failure\nhere should stop new traffic being routed to this instance, not restart\nit (the underlying cause is almost never fixed by a restart).",
+        "description": "Readiness check: does a real query against Supabase succeed right now?\nSuitable for a readiness probe \u2014 a failure\nhere should stop new traffic being routed to this instance, not restart\nit (the underlying cause is almost never fixed by a restart).",
         "operationId": "health_check_db_health_db_get",
         "responses": {
           "200": {
