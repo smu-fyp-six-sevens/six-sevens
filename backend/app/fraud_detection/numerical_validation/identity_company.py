@@ -74,7 +74,7 @@ def _check_nric_checksum(*, fields: dict[str, Any]) -> CheckResult:
     return findings, None
 
 
-_UEN_RE = re.compile(r"^(\d{4})(\d{5}|-\d{4})[A-Z]$", re.IGNORECASE)
+UEN_RE = re.compile(r"^(\d{4})(\d{5}|-\d{4})[A-Z]$", re.IGNORECASE)
 _UEN_BUSINESS_RE = re.compile(r"^\d{8}[A-Z]$", re.IGNORECASE)
 
 
@@ -96,7 +96,7 @@ def _check_uen_format(*, uen: Any, today: date) -> CheckResult:
     if _UEN_BUSINESS_RE.match(uen):
         return [], None
 
-    match = _UEN_RE.match(uen)
+    match = UEN_RE.match(uen)
     if not match:
         return [new_finding(
             "ID.UEN_FORMAT", "impossible", f"{uen} does not match any valid UEN format",
@@ -113,7 +113,7 @@ def _check_uen_format(*, uen: Any, today: date) -> CheckResult:
     return [], None
 
 
-def _is_forward_looking_date_field(name: str) -> bool:
+def is_forward_looking_date_field(name: str) -> bool:
     """Fields describing a scheduled point in the future by design (review, due, expiry, renewal, maturity).
     The "must not be after today" rule doesn't apply to these; they're still checked for being parseable."""
     return bool(re.search(
@@ -122,7 +122,7 @@ def _is_forward_looking_date_field(name: str) -> bool:
     ))
 
 
-def _looks_like_date_field(name: str) -> bool:
+def looks_like_date_field(name: str) -> bool:
     """Shared with date_anomalies.py: the name pattern for date fields. date_of_birth is left out because the
     NRIC and passport age checks cover it."""
     return bool(re.search(r"date|_at$|_on$", name, re.IGNORECASE)) and name != "date_of_birth"
@@ -498,7 +498,7 @@ def _check_fatca_tin_format(*, tax_residences: Any) -> CheckResult:
         if str(row.get("country", "")).strip().lower() not in ("singapore", "sg"):
             continue
         tin = row.get("tin")
-        if tin and not (_UEN_RE.match(str(tin).upper()) or _UEN_BUSINESS_RE.match(str(tin).upper())):
+        if tin and not (UEN_RE.match(str(tin).upper()) or _UEN_BUSINESS_RE.match(str(tin).upper())):
             findings.append(new_finding(
                 "FATCA.TIN_FORMAT", "inconsistent",
                 f"Tax residence {i + 1}'s Singapore TIN ({tin}) is not a valid UEN format",

@@ -251,7 +251,7 @@ def skip_missing(code: str, *names: str) -> SkippedCheck:
     return SkippedCheck(check_code=code, reason=f"Required field(s) not extracted: {', '.join(names)}")
 
 
-def _skip_reference(code: str, table: str) -> SkippedCheck:
+def skip_reference(code: str, table: str) -> SkippedCheck:
     return SkippedCheck(
         check_code=code,
         reason=f"No verified reference data available ({table} is not configured)",

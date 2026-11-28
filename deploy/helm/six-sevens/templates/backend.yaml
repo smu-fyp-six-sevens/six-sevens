@@ -1,17 +1,12 @@
 {{- /*
-The five backend roles, one namespace each. A consumer (it takes events) runs only once migration.json lists it,
-since only one platform may take a role's events; until then its Deployment is at 0. Consumers pull their
-subscription (EVENT_DELIVERY=pull) and scale on undelivered messages (KEDA); api scales on CPU.
+The five backend roles, one namespace each. Consumers (they take events) pull their subscription
+(EVENT_DELIVERY=pull) and scale on undelivered messages (KEDA); api scales on CPU.
 */}}
 {{- range $name, $role := .Values.roles }}
 {{- $ctx := dict "root" $ "name" $name "namespace" $name "component" "backend" }}
-{{- $enabled := or $role.enabled $.Values.enableAllRoles }}
-{{- /* A consumer behind Kong (audit-metrics) serves its HTTP routes before its events move, taking none. */}}
-{{- $httpOnly := and $role.consumer $role.behindGateway (not $enabled) }}
-{{- $running := or $enabled $httpOnly }}
 {{- /* A consumer keeps its ScaledObject even at min = max: Cloud Deploy never deletes what the chart stops rendering,
 so a dropped one would linger with its old minimum (it kept case-worker at 0). */}}
-{{- $autoscaled := and $enabled $.Values.autoscaling.enabled (not $.Values.singleReplica) (or $role.consumer (gt (int $role.max) (int $role.min))) }}
+{{- $autoscaled := and $.Values.autoscaling.enabled (not $.Values.singleReplica) (or $role.consumer (gt (int $role.max) (int $role.min))) }}
 {{- $env := merge (deepCopy $.Values.envOverrides) (deepCopy $role.env) (deepCopy $.Values.commonEnv) }}
 ---
 {{ include "six.serviceAccount" $ctx }}
@@ -26,7 +21,7 @@ metadata:
     {{- include "six.labels" $ctx | nindent 4 }}
 spec:
   {{- if not $autoscaled }}
-  replicas: {{ if not $running }}0{{ else if $.Values.singleReplica }}1{{ else }}{{ max 1 $role.min }}{{ end }}
+  replicas: {{ if $.Values.singleReplica }}1{{ else }}{{ max 1 $role.min }}{{ end }}
   {{- end }}
   revisionHistoryLimit: 3
   selector:
@@ -84,10 +79,7 @@ spec:
               value: {{ $.Values.supabaseStorageBucket | quote }}
             - name: PUBSUB_TOPIC
               value: {{ $.Values.pubsubTopic | quote }}
-            {{- if $httpOnly }}
-            - name: EVENT_DELIVERY
-              value: "none"
-            {{- else if $role.consumer }}
+            {{- if $role.consumer }}
             - name: EVENT_DELIVERY
               value: "pull"
             - name: PULL_MAX_MESSAGES
@@ -105,7 +97,7 @@ spec:
             {{- end }}
           resources:
             {{- include "six.resources" (dict "root" $ "cpu" $role.cpu "memory" $role.memory "ephemeral" (ternary "4Gi" "1Gi" $role.consumer)) | nindent 12 }}
-          # Up to 5 minutes: at a fraction of a vCPU, with no start-up boost as on Cloud Run, the imports are slow.
+          # Up to 5 minutes: at a fraction of a vCPU, with no start-up CPU boost, the imports are slow.
           startupProbe:
             httpGet:
               path: /health
@@ -234,7 +226,7 @@ spec:
           type: Utilization
           averageUtilization: 70
 {{- end }}
-{{- if and $running (not $role.consumer) (gt (int $role.min) 1) }}
+{{- if and (not $role.consumer) (gt (int $role.min) 1) }}
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget

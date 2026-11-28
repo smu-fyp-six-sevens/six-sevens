@@ -11,7 +11,7 @@ from ..sg_reference.banks import bank_reference
 from ...numerical_validation.common import (
     CheckResult,
     new_finding,
-    _skip_reference,
+    skip_reference,
     skipped,
 )
 
@@ -82,7 +82,7 @@ def _check_bank_identifiers(
     reference table for the named bank. A mismatch is a fabricated or mistyped identifier."""
     reference = bank_reference(bank_name)
     if reference is None:
-        return [], _skip_reference("BS.BANK_IDENTIFIERS", f"bank_identifiers[{bank_name!r}]")
+        return [], skip_reference("BS.BANK_IDENTIFIERS", f"bank_identifiers[{bank_name!r}]")
     findings = []
     ran_any = False
     wrong_shape = []

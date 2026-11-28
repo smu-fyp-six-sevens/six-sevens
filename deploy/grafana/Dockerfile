@@ -1,4 +1,4 @@
-# Grafana with its data sources and dashboards baked in, so an instance needs no state: Cloud Run may stop it
+# Grafana with its data sources and dashboards baked in, so an instance needs no state: a pod may be replaced
 # at any time (HOW_IT_WORKS.md §8). Built from the repository root.
 FROM grafana/grafana:12.4.10
 
@@ -18,13 +18,13 @@ COPY deploy/grafana/provisioning /etc/grafana/provisioning
 COPY deploy/grafana/dashboards /var/lib/grafana/dashboards
 
 # Where the data sources point (deploy/grafana/provisioning/datasources): Google's query proxy beside Grafana on
-# Cloud Run, the local Prometheus in compose. Not secrets; Terraform and compose override them.
+# GKE, the local Prometheus in compose. Not secrets; Terraform and compose override them.
 ENV PROMETHEUS_URL=http://localhost:9090 \
     GCP_PROJECT="" \
     BIGQUERY_LOCATION=US
 
 EXPOSE 3000
-# Cloud Run ignores this and uses its own probes; compose and docker ps show it.
+# Kubernetes ignores this and uses the chart's probes; compose and docker ps show it.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=90s CMD ["curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:3000/api/health"]
 # The base image's user, stated explicitly.
 USER grafana

@@ -22,7 +22,7 @@ Bank statement trade transactions:
 - Each transaction is named by its counterparty: the "counterparty"
   extraction now pulls per transaction, or for statements extracted before
   that, the name printed just before the amount in the description
-  (_counterparty_from_description). With neither, the reason says "a
+  (counterparty_from_description). With neither, the reason says "a
   supplier"/"a customer".
 
 Source of wealth related-party balances:
@@ -103,7 +103,7 @@ _CHANNEL_WORDS = frozenset({
 })
 
 
-def _counterparty_from_description(description: str) -> str | None:
+def counterparty_from_description(description: str) -> str | None:
     match = _NAME_BEFORE_AMOUNT_RE.search(description)
     if not match:
         return None
@@ -120,7 +120,7 @@ def _counterparty(row: dict, description: str) -> str | None:
     extracted = row.get("counterparty")
     if isinstance(extracted, str) and extracted.strip():
         return extracted.strip()
-    return _counterparty_from_description(description)
+    return counterparty_from_description(description)
 
 
 def _sentence(text: str) -> str:

@@ -310,10 +310,10 @@ def test_receive_hands_the_message_to_the_loop_or_nacks_when_it_is_closed() -> N
     ("transport", "delivery", "max_messages", "ok"),
     [
         ("pubsub", "pull", 2, True),
-        ("pubsub", "push", 2, True),
         ("pubsub", "none", 2, True),
+        ("pubsub", "push", 2, False),  # push delivery is gone
         ("pubsub", "poll", 2, False),
-        ("inprocess", "pull", 2, False),
+        ("inprocess", "pull", 2, True),  # in process, delivery is ignored
         ("pubsub", "pull", 0, False),
     ],
 )
@@ -349,7 +349,7 @@ class _FakeEmulatorClient:
         self.requests.append(request)
 
 
-def _run_emulator_setup(monkeypatch, delivery: str, filters: str | None) -> list[dict]:
+def _run_emulator_setup(monkeypatch, filters: str | None) -> list[dict]:
     client = _FakeEmulatorClient()
     monkeypatch.setattr(emulator_setup, "pubsub_v1", SimpleNamespace(
         PublisherClient=lambda: client, SubscriberClient=lambda: client,
@@ -359,25 +359,19 @@ def _run_emulator_setup(monkeypatch, delivery: str, filters: str | None) -> list
         monkeypatch.delenv("EMULATOR_FILTERS", raising=False)
     else:
         monkeypatch.setenv("EMULATOR_FILTERS", filters)
-    monkeypatch.setattr(settings, "EVENT_DELIVERY", delivery)
     monkeypatch.setattr(emulator_setup.sys, "argv", ["emulator_setup"])
     emulator_setup.main()
     return [r for r in client.requests if not r["name"].endswith("-dead-letter-pull")]
 
 
-def test_emulator_subscriptions_in_pull_mode_have_no_push_endpoint(monkeypatch) -> None:
-    requests = _run_emulator_setup(monkeypatch, "pull", None)
+def test_emulator_subscriptions_are_pulled_and_filtered(monkeypatch) -> None:
+    requests = _run_emulator_setup(monkeypatch, None)
+    # The "-push" suffix is the live subscriptions' name, kept so they aren't recreated.
     assert {r["name"].rsplit("/", 1)[1] for r in requests} == {f"{role}-push" for role in types.SUBSCRIPTIONS}
     assert all("push_config" not in r for r in requests)
     assert any(r.get("filter") for r in requests)
 
 
-def test_emulator_subscriptions_in_push_mode_push(monkeypatch) -> None:
-    requests = _run_emulator_setup(monkeypatch, "push", None)
-    assert all(r["push_config"]["push_endpoint"].endswith(r["name"].rsplit("/", 1)[1].removesuffix("-push"))
-               for r in requests)
-
-
 def test_emulator_filters_off_gives_every_role_every_event(monkeypatch) -> None:
-    requests = _run_emulator_setup(monkeypatch, "pull", "false")
+    requests = _run_emulator_setup(monkeypatch, "false")
     assert all("filter" not in r for r in requests)

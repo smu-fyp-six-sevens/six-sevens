@@ -21,7 +21,6 @@ secrets:
 autoscaling:
   enabled: false
 singleReplica: true
-enableAllRoles: true
 resourcesOverride:
   cpu: 100m
   cpuLimit: "1"

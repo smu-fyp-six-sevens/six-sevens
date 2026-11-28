@@ -51,13 +51,13 @@ _SYSTEMIC_MIN_BREAKS = 4
 
 # "Balance brought forward", "B/F", "Opening balance" and their closing counterparts: lines that carry a
 # balance but are not transactions. Extraction sometimes lists them as rows with no amount.
-_CARRY_OVER_RE = re.compile(
+CARRY_OVER_RE = re.compile(
     r"\b(brought|carried)\s+(forward|fwd)\b|\b[bc]\s*/\s*f\b|\b(opening|closing)\s+balance\b", re.IGNORECASE
 )
 
 
 def _is_carry_over(row: dict) -> bool:
-    return field_number(row, "amount") is None and bool(_CARRY_OVER_RE.search(str(row.get("description") or "")))
+    return field_number(row, "amount") is None and bool(CARRY_OVER_RE.search(str(row.get("description") or "")))
 
 
 def _description(row: dict) -> str:
@@ -118,7 +118,7 @@ def _unverifiable_steps(rows: list[dict]) -> list[tuple[int, float, float]]:
     return steps
 
 
-def _is_newest_first(rows: list[dict]) -> bool:
+def is_newest_first(rows: list[dict]) -> bool:
     """Whether a transaction list runs newest-first, worked out per statement: from the dates when they
     differ, otherwise from which direction the running balance reconciles in with fewer breaks."""
     dates = [d for d in (parse_field_date(r.get("date")) for r in rows) if d is not None]
@@ -161,7 +161,7 @@ def _check_running_balance(*, transactions: Any) -> CheckResult:
     if len(rows) < 2:
         return [], skipped(reason="fewer than 2 transactions")
 
-    newest_first = _is_newest_first(rows)
+    newest_first = is_newest_first(rows)
     ordered = list(reversed(rows)) if newest_first else rows
     last = len(rows) - 1
 
@@ -207,7 +207,7 @@ def _check_open_close(
     Brought/carried-forward lines are not transactions: they used to make this skip on almost every
     statement (SCRUM-288), and now anchor the opening and closing balance when the header gives none."""
     rows = table_rows(transactions)
-    if len(rows) >= 2 and _is_newest_first(rows):
+    if len(rows) >= 2 and is_newest_first(rows):
         rows = list(reversed(rows))
     body = [r for r in rows if not _is_carry_over(r)]
     amounts = [field_number(r, "amount") for r in body]

@@ -23,14 +23,39 @@ spec:
         - values-images.yaml   # images by digest
   destination:
     server: https://kubernetes.default.svc
-  # KEDA and the HPAs own the replica counts.
+  # KEDA and the HPAs own the replica counts; Cloud Deploy labels what it applies (release and run ids change
+  # every release), on Services and Deployments and their pods.
   ignoreDifferences:
     - group: apps
       kind: Deployment
       jsonPointers:
         - /spec/replicas
+        - /metadata/labels/app.kubernetes.io~1managed-by
+        - /metadata/labels/skaffold.dev~1run-id
+        - /metadata/labels/deploy.cloud.google.com~1delivery-pipeline-id
+        - /metadata/labels/deploy.cloud.google.com~1location
+        - /metadata/labels/deploy.cloud.google.com~1project-id
+        - /metadata/labels/deploy.cloud.google.com~1release-id
+        - /metadata/labels/deploy.cloud.google.com~1target-id
+        - /spec/template/metadata/labels/app.kubernetes.io~1managed-by
+        - /spec/template/metadata/labels/skaffold.dev~1run-id
+        - /spec/template/metadata/labels/deploy.cloud.google.com~1delivery-pipeline-id
+        - /spec/template/metadata/labels/deploy.cloud.google.com~1location
+        - /spec/template/metadata/labels/deploy.cloud.google.com~1project-id
+        - /spec/template/metadata/labels/deploy.cloud.google.com~1release-id
+        - /spec/template/metadata/labels/deploy.cloud.google.com~1target-id
+    - group: ""
+      kind: Service
+      jsonPointers:
+        - /metadata/labels/app.kubernetes.io~1managed-by
+        - /metadata/labels/skaffold.dev~1run-id
+        - /metadata/labels/deploy.cloud.google.com~1delivery-pipeline-id
+        - /metadata/labels/deploy.cloud.google.com~1location
+        - /metadata/labels/deploy.cloud.google.com~1project-id
+        - /metadata/labels/deploy.cloud.google.com~1release-id
+        - /metadata/labels/deploy.cloud.google.com~1target-id
   syncPolicy:
-    # No automated sync: Cloud Deploy releases. Replacing it: turn this on, and see deploy/terraform/README.md.
+    # No automated sync: Cloud Deploy releases. Replacing it: the handover guide, section 4.3 (GitOps).
     # Not ServerSideApply: Argo CD 2.14's server-side diff fails on fields newer Kubernetes adds
     # (.status.terminatingReplicas), and Cloud Deploy's kubectl apply leaves the record the default diff reads.
     syncOptions:

@@ -148,8 +148,8 @@ def test_an_unknown_name_still_runs_one_hash(monkeypatch: pytest.MonkeyPatch):
     assert checked == [passwords.DUMMY_HASH]
 
 
-# The only routes that answer without a login: probes and the login itself. Pub/Sub's /push and /metrics are not in
-# the API schema; the socket takes a ticket.
+# The only routes that answer without a login: probes and the login itself. /metrics is not in the API schema; the
+# socket takes a ticket.
 _PUBLIC_ROUTES = {
     ("GET", "/health"), ("GET", "/healthz"), ("GET", "/health/db"), ("POST", "/auth/login"), ("POST", "/auth/logout"),
 }

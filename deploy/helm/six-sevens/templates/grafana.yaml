@@ -1,5 +1,5 @@
 {{- if .Values.grafana.enabled }}
-{{- /* Grafana with Google's query proxy beside it, which signs each query as Grafana's account (as on Cloud Run). */}}
+{{- /* Grafana with Google's query proxy beside it, which signs each query as Grafana's account. */}}
 {{- $ctx := dict "root" . "name" "grafana" "namespace" "observability" "component" "observability" }}
 ---
 {{ include "six.serviceAccount" $ctx }}
@@ -15,7 +15,7 @@ metadata:
   annotations:
     checkov.io/skip1: CKV_K8S_22=Grafana writes its SQLite database and plugins under /var/lib/grafana
     checkov.io/skip2: CKV_K8S_40=the grafana image's own user (472)
-    checkov.io/skip3: CKV_K8S_43=Google's query proxy is pinned by tag, kept in step with Cloud Run's (README)
+    checkov.io/skip3: CKV_K8S_43=Google's query proxy is pinned by tag (bumped with Grafana)
 spec:
   # Logins live in the instance's own SQLite; one instance keeps them consistent.
   replicas: 1

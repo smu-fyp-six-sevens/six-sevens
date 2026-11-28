@@ -4,9 +4,7 @@ pubsub-init). In the cloud, Terraform creates the same from events/types.SUBSCRI
 
     PUBSUB_EMULATOR_HOST=localhost:8085 GOOGLE_CLOUD_PROJECT=local python -m app.events.emulator_setup
 
-With EVENT_DELIVERY=pull the subscriptions have no push endpoint and the workers pull (events/pull.py). Otherwise
-each role pushes to PUSH_ENDPOINT_<ROLE> (e.g. PUSH_ENDPOINT_DETECTION_WORKER), else to
-http://<PUSH_HOST_<ROLE> or PUSH_HOST>:<PUSH_PORT_<ROLE> or PUSH_PORT or 8000>/push/<role>.
+The workers pull their own subscription (events/pull.py), as on GKE.
 
     python -m app.events.emulator_setup --poison   # publish one malformed message (dead-letter test)
 """
@@ -29,16 +27,6 @@ logger = logging.getLogger("events.emulator_setup")
 
 ACK_DEADLINE_SECONDS = 600
 MAX_DELIVERY_ATTEMPTS = 5
-
-
-def _endpoint(role: str) -> str:
-    key = role.upper().replace("-", "_")
-    explicit = os.environ.get(f"PUSH_ENDPOINT_{key}")
-    if explicit:
-        return explicit
-    host = os.environ.get(f"PUSH_HOST_{key}") or os.environ.get("PUSH_HOST", "localhost")
-    port = os.environ.get(f"PUSH_PORT_{key}") or os.environ.get("PUSH_PORT", "8000")
-    return f"http://{host}:{port}/push/{role}"
 
 
 def _create_topic(publisher: pubsub_v1.PublisherClient, name: str) -> None:
@@ -84,7 +72,6 @@ def main() -> None:
     dead_letter = publisher.topic_path(project, f"{settings.PUBSUB_TOPIC}-dead-letter")
     _create_topic(publisher, topic)
     _create_topic(publisher, dead_letter)
-    pull = settings.EVENT_DELIVERY == "pull"
     # EMULATOR_FILTERS=false (the kind smoke test): every role gets every event and ignores the ones it doesn't handle.
     filters = os.environ.get("EMULATOR_FILTERS", "true").lower() != "false"
     for role, subscribed in SUBSCRIPTIONS.items():
@@ -97,10 +84,8 @@ def main() -> None:
         }
         if filters:
             request["filter"] = subscription_filter(subscribed, role)
-        if not pull:
-            request["push_config"] = {"push_endpoint": _endpoint(role)}
         _create_subscription(subscriber, request)
-        logger.info("%s -> %s", name, "pulled" if pull else _endpoint(role))
+        logger.info("%s ready", name)
     # Somewhere to read dead-lettered messages from.
     _create_subscription(subscriber, {
         "name": subscriber.subscription_path(project, f"{settings.PUBSUB_TOPIC}-dead-letter-pull"),

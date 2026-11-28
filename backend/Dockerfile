@@ -50,11 +50,11 @@ RUN useradd --create-home --uid 10001 app && mkdir -p ./data && chown app ./data
 ENV LAND_USE_RUNTIME_REBUILD=false
 ENV PORT=8000
 EXPOSE 8000
-# Cloud Run ignores this and uses its own probes; compose and docker ps show it.
+# Kubernetes ignores this and uses the chart's probes; compose and docker ps show it.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s \
     CMD python -c "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", \"8000\")}/health', timeout=4)"
 USER app
-# Cloud Run sends SIGTERM and allows 10 s; in-flight requests (a push's work) get most of it.
+# In-flight HTTP requests get 8 s after SIGTERM; pulled runs drain on their own (PULL_DRAIN_SECONDS).
 CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port \"$PORT\" --timeout-graceful-shutdown 8"]
 
 # The URA zoning index, for the roles that run detection.
@@ -98,7 +98,7 @@ ENV ROLE=audit-metrics
 ARG GIT_COMMIT=local
 ENV GIT_COMMIT=$GIT_COMMIT
 
-# Every role in one process, as the single Cloud Run service ran before the split.
+# Every role in one process (the load test).
 FROM with-land-use AS all
 ENV ROLE=all
 ARG GIT_COMMIT=local

@@ -55,7 +55,7 @@ _SUBSET_PREFIX_RE = re.compile(r"^[A-Z]{6}\+")
 _EMPHASIS_SUFFIX_RE = re.compile(r"[-,]?(BoldItalic|BoldOblique|Bold|Italic|Oblique)$", re.IGNORECASE)
 
 
-def _font_family(font_name: str) -> str:
+def font_family(font_name: str) -> str:
     name = _SUBSET_PREFIX_RE.sub("", font_name)
     while True:
         stripped = _EMPHASIS_SUFFIX_RE.sub("", name)
@@ -273,7 +273,7 @@ class _Run:
 
     @property
     def family(self) -> str:
-        return _font_family(self.font)
+        return font_family(self.font)
 
     @property
     def row_key(self) -> RowKey:
@@ -756,7 +756,7 @@ def _fragment_deviations(run: _Run) -> list[_RawAnomaly]:
     family_chars: Counter[str] = Counter()
     size_chars: Counter[float] = Counter()
     for span in run.spans:
-        family_chars[_font_family(span.font)] += len(span.text)
+        family_chars[font_family(span.font)] += len(span.text)
         size_chars[round(span.size, 1)] += len(span.text)
     family, family_count = family_chars.most_common(1)[0]
     size, size_count = size_chars.most_common(1)[0]
@@ -766,7 +766,7 @@ def _fragment_deviations(run: _Run) -> list[_RawAnomaly]:
         return []
 
     main = max(
-        (s for s in run.spans if _font_family(s.font) == family and round(s.size, 1) == size),
+        (s for s in run.spans if font_family(s.font) == family and round(s.size, 1) == size),
         key=lambda s: len(s.text),
         default=max(run.spans, key=lambda s: len(s.text)),
     )
@@ -784,7 +784,7 @@ def _fragment_deviations(run: _Run) -> list[_RawAnomaly]:
         if abs(span.bbox[3] - baseline) > _FRAGMENT_BASELINE_TOLERANCE_PT:
             continue  # a superscript, not a restyled word
         dims = {
-            "font": expected.family is not None and _font_family(span.font) != expected.family,
+            "font": expected.family is not None and font_family(span.font) != expected.family,
             "size": expected.size is not None and abs(span.size - expected.size) > SIZE_TOLERANCE_PT,
             "emphasis": False,
         }

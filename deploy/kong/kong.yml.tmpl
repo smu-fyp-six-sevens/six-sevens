@@ -1,9 +1,9 @@
 # Kong DB-less routes (HOW_IT_WORKS.md §9), rendered by render.sh at start.
 # Rate limits count per Kong instance (policy: local): login and upload per client address (render.sh sets the
 # real-IP header), the token-spending routes per officer (their session cookie).
-# ${API_URL}, ${AUDIT_URL}: upstreams (http://api:8000 locally, https://<service>.run.app on Cloud Run).
-# ${PRESERVE_HOST}: false on Cloud Run, which routes by Host. ${CORS_ORIGINS}: the frontend origins, quoted.
-# ${GATEWAY_SECRET}: the shared secret the upstreams check (Secret Manager on Cloud Run; a fixed value in compose).
+# ${API_URL}, ${AUDIT_URL}: upstreams (http://api:8000 locally, the services' cluster addresses on GKE).
+# ${PRESERVE_HOST}: whether to pass the client's Host upstream. ${CORS_ORIGINS}: the frontend origins, quoted.
+# ${GATEWAY_SECRET}: the shared secret the upstreams check (Secret Manager on GKE; a fixed value in compose).
 _format_version: "3.0"
 
 services:

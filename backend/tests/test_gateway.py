@@ -24,7 +24,7 @@ def _app() -> FastAPI:
         return {"ok": True}
 
     @app.post("/push/doc-worker")
-    def push() -> dict:
+    def old_push() -> dict:
         return {"ok": True}
 
     @app.get("/metrics")
@@ -68,10 +68,14 @@ def test_a_websocket_with_the_key_opens() -> None:
         assert socket.receive_text() == "hello"
 
 
-def test_health_and_push_are_open_without_the_key() -> None:
+def test_health_is_open_without_the_key() -> None:
+    assert _client().get("/health").status_code == 200
+
+
+def test_the_old_push_path_needs_the_key() -> None:
     client = _client()
-    assert client.get("/health").status_code == 200
-    assert client.post("/push/doc-worker").status_code == 200
+    assert client.post("/push/doc-worker").status_code == 403
+    assert client.post("/push/doc-worker", headers=_KEY).status_code == 200
 
 
 @pytest.mark.parametrize("host", ["127.0.0.1", "::1"])

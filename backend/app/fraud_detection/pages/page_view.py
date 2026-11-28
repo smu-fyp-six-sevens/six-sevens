@@ -10,7 +10,7 @@ from typing import Any, cast
 import pymupdf
 
 from ...ingestion.ingestion_service import ingest_document
-from ..font_consistency import _font_family
+from ..font_consistency import font_family
 from ..numerical_validation.common import as_number, field_number, table_rows, row_amount
 from ..shared.pdf_pages import pages as _pdf_pages
 from .models import Place
@@ -128,7 +128,7 @@ def _page_view(
         for line in layout_lines:
             for span in line["spans"]:
                 if chars := len(span["text"].strip()):
-                    font_chars[_font_family(span["font"])] += chars
+                    font_chars[font_family(span["font"])] += chars
         band_height = rect.height * PAGE_BAND_FRACTION
         band = [
             _block_text(block) for block in blocks

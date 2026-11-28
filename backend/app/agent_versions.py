@@ -49,7 +49,7 @@ class AgentVersion(BaseModel):
 def _prompt_text(agent_id: str) -> str:
     """Every prompt template the agent can be sent; the extractor's for each document type, plus its second look."""
     if agent_id == "field_extractor":
-        from .langgraph.extract_graph import _SYSTEM_PROMPT as second_look
+        from .langgraph.extract_graph import SECOND_LOOK_SYSTEM_PROMPT as second_look
 
         parts = [s.text for t in KNOWN_DOCUMENT_TYPES for s in get_agent_prompt(agent_id, t).sections]
         return "\n\n".join([*parts, second_look])

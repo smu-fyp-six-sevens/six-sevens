@@ -146,7 +146,7 @@ workers_group = p1.box("Private workers (no inbound traffic; each pulls its own 
 WORKERS = [  # (label, detail, centre x, in/out events)
     ("doc-worker", "OCR · classify · extract<br>LangGraph · Sonnet/Haiku", 280, "pull: uploaded, retyped,<br>retry, cancel<br>out: document.analyzed"),
     ("detection-worker", "lead agent + 3 specialists<br>13 checks · flags", 500, "pull: approved,<br>retry, cancel<br>out: document.detected"),
-    ("case-worker", "cross-document analysis<br>deterministic risk · summary", 720, "pull: analysis requested<br>out: analysis completed"),
+    ("case-worker", "cross-document analysis<br>deterministic risk · adverse media", 720,"pull: analysis requested<br>out: analysis completed"),
 ]
 worker_ids = []
 for name, detail, cx, events in WORKERS:
@@ -202,7 +202,7 @@ cluster = p2.box("GKE Autopilot · regional · private nodes · a namespace per 
 fe2 = p2.box(S("frontend", "nginx"), 290, 380, 160, 60, "gcp")
 kong2 = p2.box(S("kong", "namespace gateway"), 480, 380, 160, 60, "gcp")
 graf2 = p2.box(S("grafana", "namespace observability"), 1300, 380, 170, 60, "gcp")
-p2.box(S("Argo CD", "namespace argocd · GitOps:<br>syncs the chart from git"), 1090, 380, 190, 60, "ops")
+p2.box(S("Argo CD", "namespace argocd · watch only:<br>shows drift from git"), 1090, 380, 190, 60, "ops")
 api2 = p2.box(S("api", "1–2 pods"), 290, 500, 160, 60, "gcp")
 aud2 = p2.box(S("audit-metrics", "+ sweeper · 1 pod"), 480, 500, 160, 60, "gcp")
 WSUB = (685, 470, 575, 110)
@@ -220,13 +220,14 @@ sch2 = None
 for i, (label, kind) in enumerate([
     (S("Cloud Scheduler", "sweep every 5 min"), "gcp"),
     (S("Artifact Registry", "images by digest<br>Trivy-scanned in CI"), "gcp"),
-    (S("Binary Authorization", "admits only signed,<br>attested images (KMS)"), "gcp"),
+    (S("Cloud Deploy", "releases the chart,<br>checks, rolls back"), "gcp"),
+    (S("Binary Authorization", "admits only signed,<br>attested images"), "gcp"),
     (S("Secret Manager", "mounted as files<br>(GKE add-on)"), "gcp"),
-    (S("Cloud Monitoring", "Managed Prometheus · alerts<br>uptime checks · 2 SLOs"), "gcp"),
+    (S("Cloud Monitoring", "alerts · uptime<br>checks · 2 SLOs"), "gcp"),
     (S("BigQuery", "billing_export.costs"), "data"),
     (S("Cloud Trace + Logging", "OpenTelemetry spans"), "gcp"),
 ]):
-    cid = p2.box(label, 260 + i * 177, ROW3, 165, 70, kind)
+    cid = p2.box(label, 260 + i * 158, ROW3, 148, 70, kind)
     sch2 = sch2 or cid
 
 vtx2 = p2.box(S("Anthropic API", "Claude Sonnet and Haiku<br>key from Secret Manager"), 1640, 245, 180, 70, "external")
@@ -244,7 +245,7 @@ p2.edge(api2, ps2, "publish", exit=(0.5, 1), entry=(fx(370, BUS2[0], BUS2[2]), 0
 p2.edge(ps2, aud2, "pull every event", exit=(fx(560, BUS2[0], BUS2[2]), 0), entry=(0.5, 1), both=True)
 for wid, cx in workers2:
     p2.edge(ps2, wid, "pull in,<br>result out", exit=(fx(cx, BUS2[0], BUS2[2]), 0), entry=(0.5, 1), both=True)
-p2.edge(sch2, ps2, "sweep", exit=(0.5, 0), entry=(fx(342, BUS2[0], BUS2[2]), 1))
+p2.edge(sch2, ps2, "sweep", exit=(0.5, 0), entry=(fx(334, BUS2[0], BUS2[2]), 1))
 p2.edge(cluster, nat2, "egress", DASHED, exit=(fx(1405, CLUSTER[0], CLUSTER[2]), 1), entry=(0.5, 0))
 p2.edge(nat2, regs2, "", DASHED, exit=(1, 0.5), entry=(0, 0.5), points=[(1605, 700), (1605, 390)])
 p2.edge(nat2, supa2, "HTTPS", DASHED, exit=(1, 0.5), entry=(0, 0.5), points=[(1605, 700), (1605, 500)])
@@ -334,7 +335,7 @@ SIDE_Y, SIDE_H = 90, 250
 o_side = p5.box(S("Managed Prometheus", "a PodMonitoring per namespace<br>scrapes /metrics every 30 s"), 410, SIDE_Y, 210, SIDE_H, "gcp")
 o_gmp = p5.box(S("Cloud Monitoring", "Managed Prometheus +<br>GKE, load balancer and Pub/Sub metrics<br>uptime checks from 3 regions<br>SLOs: 99% API · 95% detections &lt; 3 min"), 690, 160, 220, 110, "gcp")
 o_alert = p5.box(S("Alert policies → email", "site down · SLO budget burning<br>dead letters · 5xx &gt; 5%<br>Claude spend/day · recovery gave up"), 1080, 50, 240, 90, "ops")
-o_gra = p5.box(S("Grafana", "Status · Services · Pipeline<br>Agents · Cost (incl. per case)"), 1080, 170, 240, 90, "ops")
+o_gra = p5.box(S("Grafana", "Overview · Services · Pipeline<br>Agents · Cost (incl. per case)"), 1080, 170, 240, 90, "ops")
 o_bill = p5.box(S("BigQuery billing export", "invoice lines, by namespace<br>(cloud cost per case)"), 690, 310, 220, 80, "data")
 o_trace = p5.box(S("Cloud Trace", "one trace per upload, across services"), 40, 430, 280, 70, "gcp")
 o_audit = p5.box(S("audit_events", "every action;<br>each run's Claude cost"), 410, 450, 210, 80, "data")
@@ -372,33 +373,36 @@ def icon(page: Page, name: str, label: str, x: int, y: int, size: int = 80, capt
     return cid
 
 
-p6 = Page("6 CI and deploy", 1300, 960)
-p6.box("", 10, 10, 1280, 940, "group")
-p6.box("<b>Delivery:</b> CI on every push and PR; a green push to main deploys (GitHub Actions → git → Argo CD)", 30, 20, 1000, 30, "title", "fontSize=16;")
-dev = p6.box("Developers", 60, 459, 100, 90, "user", "shape=actor;verticalLabelPosition=bottom;verticalAlign=top;fillColor=#ffffff;strokeColor=#999999;")
+# No frame or title: the slide carries its own. Square corners; crossings jump.
+SQ = EDGE.replace("rounded=1;", "rounded=0;curved=0;jumpStyle=sharp;")
+p6 = Page("6 CI and deploy", 1300, 1000)
+dev = p6.box("Developers", 190, 470, 60, 80, "user", "shape=actor;verticalLabelPosition=bottom;verticalAlign=top;fillColor=#ffffff;strokeColor=#999999;")
 repo = icon(p6, "github", "<b>Application repository</b><br>main branch", 380, 480)
 act = icon(p6, "githubactions", "<b>GitHub Actions</b><br>ci-cd.yml, deploy.yml", 680, 480)
-snyk = icon(p6, "snyk", "<b>Snyk</b><br>dependency scan, on lock-file changes<br>(non-blocking for now)", 910, 110, caption=ICON_RIGHT)
+snyk = icon(p6, "snyk", "<b>Snyk</b><br>dependency scan on lock-file changes<br>(blocks on a high finding)", 910, 110, caption=ICON_RIGHT)
 checkov = p6.box("<b style='font-size:28px;color:#2b3a8c'>checkov</b>", 880, 290, 140, 40, "text", "align=center;verticalAlign=middle;")
 tf = icon(p6, "terraform", "<b>Terraform</b>", 1170, 270)
 checks = p6.box("<b>Backend:</b> ruff · pyright · pytest + coverage<br><b>Frontend:</b> eslint · tsc · Playwright<br>"
-                "<b>Security:</b> pip-audit · npm audit · gitleaks<br><b>Chart changes:</b> helm.yml, render + kind test", 870, 430, 400, 90, "service", "align=left;spacingLeft=10;fontSize=12;")
-ar = icon(p6, "googlecloud", "<b>Artifact Registry</b><br>images by digest, Trivy-scanned,<br>signed (cosign, SBOM, SLSA)", 910, 610, caption=ICON_RIGHT)
-gke = icon(p6, "kubernetes", "<b>Google Kubernetes Engine</b><br>Autopilot behind the load balancer;<br>Binary Authorization admits only signed images", 910, 820, caption=ICON_RIGHT)
-argo = icon(p6, "argo", "<b>Argo CD</b>", 680, 820)
+                "<b>Security:</b> pip-audit · npm audit · gitleaks · CodeQL<br><b>Chart changes:</b> helm.yml, render + kind test", 870, 430, 400, 90, "service", "align=left;spacingLeft=10;fontSize=12;")
+ar = icon(p6, "googlecloud", "<b>Artifact Registry</b><br>images by digest, Trivy-scanned,<br>signed (cosign, SBOM, SLSA)", 930, 610, caption=ICON_RIGHT)
+cd = icon(p6, "googlecloud", "<b>Cloud Deploy</b><br>releases the chart by digest, checks<br>the live site, rolls back a failed rollout", 930, 740, caption=ICON_RIGHT)
+gke = icon(p6, "kubernetes", "<b>Google Kubernetes Engine</b><br>Autopilot behind the load balancer;<br>Binary Authorization admits only signed images", 930, 870, caption=ICON_RIGHT)
+argo = icon(p6, "argo", "<b>Argo CD</b><br>watch only: Synced, or the drift", 680, 870)
 
-p6.edge(dev, repo, "Commits and<br>pushes code", exit=(1, 0.5), entry=(0, fx(504, 480, 80)))
+p6.edge(dev, repo, "Commits and<br>pushes code", exit=(1, 0.625), entry=(0, 0.5))
 p6.edge(repo, act, "Triggers CI<br>(push and PR)", exit=(1, 0.5), entry=(0, 0.5))
 TRUNK = 830
-p6.edge(act, snyk, "", exit=(1, 0.5), entry=(0, 0.5), points=[(TRUNK, 520), (TRUNK, 150)])
-p6.edge(act, checkov, "", exit=(1, 0.5), entry=(0, 0.5), points=[(TRUNK, 520), (TRUNK, 310)])
-p6.edge(act, checks, "", exit=(1, 0.5), entry=(0, 0.5), points=[(TRUNK, 520), (TRUNK, 475)])
-p6.edge(act, ar, "Build · scan · sign · push<br>(green push to main)", exit=(1, 0.5), entry=(0, 0.5), points=[(TRUNK, 520), (TRUNK, 650)])
+p6.edge(act, snyk, "", SQ, exit=(1, 0.5), entry=(0, 0.5), points=[(TRUNK, 520), (TRUNK, 150)])
+p6.edge(act, checkov, "", SQ, exit=(1, 0.5), entry=(0, 0.5), points=[(TRUNK, 520), (TRUNK, 310)])
+p6.edge(act, checks, "", SQ, exit=(1, 0.5), entry=(0, 0.5), points=[(TRUNK, 520), (TRUNK, 475)])
+p6.edge(act, ar, "Build · scan · sign · push<br>(green push to main)", SQ, exit=(1, 0.5), entry=(0, 0.5), points=[(TRUNK, 520), (TRUNK, 650)])
+p6.edge(act, cd, "Release", SQ, exit=(1, 0.5), entry=(0, 0.5), points=[(TRUNK, 520), (TRUNK, 780)])
 p6.edge(tf, checkov, "scans Terraform,<br>Dockerfiles, workflows<br>(blocking)", exit=(0, 0.5), entry=(1, 0.5))
-p6.edge(act, repo, "Commits the image digests<br>(green push to main)", exit=(0.5, 0), entry=(0.5, 0), points=[(720, 70), (420, 70)])
-p6.edge(ar, gke, "Pulls signed images", exit=(0.5, 1), entry=(0.5, 0))
-p6.edge(argo, repo, "Polls git for<br>changes", exit=(0, 0.5), entry=(0, fx(544, 480, 80)), points=[(300, 860), (300, 544)])
-p6.edge(argo, gke, "Syncs the chart · rolling update<br>rolls back if the check fails", exit=(1, 0.5), entry=(0, 0.5))
+p6.edge(act, repo, "Commits the image digests<br>(after each release)", SQ, exit=(0.5, 0), entry=(0.5, 0), points=[(720, 420), (420, 420)])
+p6.edge(ar, cd, "", exit=(0.5, 1), entry=(0.5, 0))
+p6.edge(cd, gke, "Rolls out signed images", exit=(0.5, 1), entry=(0.5, 0))
+p6.edge(argo, repo, "Polls git for<br>changes", SQ, exit=(0, 0.5), entry=(0.5, 1), points=[(420, 910)])
+p6.edge(argo, gke, "Compares the cluster<br>with git", DASHED, exit=(1, 0.5), entry=(0, 0.5))
 
 pages = [p1, p2, p3, p4, p5, p6]
 OUT.parent.mkdir(parents=True, exist_ok=True)

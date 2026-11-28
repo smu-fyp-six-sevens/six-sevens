@@ -37,7 +37,7 @@ from .extraction import (  # noqa: F401
     _block_from_lines, _combine_blocks, _extract_blocks, _horizontally_related,
     _is_clause_heading_text, _is_heading_block, _is_title_page, _line_text_and_style,
     _looks_like_signature, _mark_repeating_chrome, _MAX_INTRA_PARAGRAPH_GAP_PT,
-    _merge_adjacent_blocks, _needs_ocr, _ocr_blocks, _open_document, _page, _page_margins,
+    _merge_adjacent_blocks, _needs_ocr, _ocr_blocks, open_document, _page, _page_margins,
     _pages, _position_band, _Rule, _split_leading_headings, _table_rects, _vertical_rules,
 )
 from .structure import (  # noqa: F401
@@ -147,7 +147,7 @@ def check_layout_anomalies(
     should run this via asyncio.to_thread.
     """
     try:
-        doc = _open_document(file_bytes)
+        doc = open_document(file_bytes)
     except Exception as exc:
         reason = f"Failed to open document: {type(exc).__name__}: {exc}"
         logger.warning("Document %s: %s", document_id, reason, exc_info=True)

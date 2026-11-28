@@ -39,7 +39,7 @@ class SecondLookState(TypedDict, total=False):
     reply: dict | None
 
 
-_SYSTEM_PROMPT = """You are an extraction reviewer. The first text extraction is authoritative unless you find a clear transcription error.
+SECOND_LOOK_SYSTEM_PROMPT = """You are an extraction reviewer. The first text extraction is authoritative unless you find a clear transcription error.
 Inspect only the selected fields. Decide whether the free layout lookup or one targeted visual read would help; you may skip either or both.
 
 Rules:
@@ -114,7 +114,7 @@ async def agent_node(state: SecondLookState) -> dict:
             "native_text_pdf": state["native_text_pdf"],
         }
         model_input = [
-            SystemMessage(content=[{"type": "text", "text": f"{_SYSTEM_PROMPT}\n{DOCUMENT_DATA_RULE}",
+            SystemMessage(content=[{"type": "text", "text": f"{SECOND_LOOK_SYSTEM_PROMPT}\n{DOCUMENT_DATA_RULE}",
                                    "cache_control": {"type": "ephemeral"}}]),
             HumanMessage(content=fence(json.dumps(payload, default=str), "extraction_review_input")),
         ]

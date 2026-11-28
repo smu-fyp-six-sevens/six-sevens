@@ -98,19 +98,14 @@ class Settings:
     # Which roles this process runs; the default runs all of them, as uvicorn always has.
     ROLES: frozenset[str] = _roles(_str("ROLE", "all"))
     # "inprocess" calls handlers in this process; "pubsub" publishes to Pub/Sub (or the emulator
-    # when PUBSUB_EMULATOR_HOST is set) and workers receive events on POST /push.
+    # when PUBSUB_EMULATOR_HOST is set) and each worker pulls its own subscription.
     EVENT_TRANSPORT: str = _str("EVENT_TRANSPORT", "inprocess").lower()
     PUBSUB_TOPIC: str = _str("PUBSUB_TOPIC", "domain-events")
     PUBSUB_PUBLISH_TIMEOUT_SECONDS: float = _float("PUBSUB_PUBLISH_TIMEOUT_SECONDS", 30)
-    # When set, POST /push requires a Google OIDC token for this audience from PUSH_SERVICE_ACCOUNT.
-    # Needed on a public service (audit-metrics sits behind Kong); private workers are also guarded by Cloud Run IAM.
-    PUSH_AUDIENCE: str = _str("PUSH_AUDIENCE")
-    PUSH_SERVICE_ACCOUNT: str = _str("PUSH_SERVICE_ACCOUNT")
-    # How workers receive events: "push" (Cloud Run: Pub/Sub posts to /push/<role>) or "pull" (GKE: events/pull.py
-    # streams from the role's subscription). Same subscription either way, switched in place (HOW_IT_WORKS.md §9).
-    # "none": no events at all, only HTTP (a role serving requests on GKE while Cloud Run still takes its events).
-    EVENT_DELIVERY: str = _str("EVENT_DELIVERY", "push").lower()
-    # Messages each role's subscription hands this process at once (the role's concurrency on Cloud Run).
+    # With pubsub: "pull" streams each role's subscription (events/pull.py); "none" takes no events, HTTP only.
+    # Ignored in process, where every event is handled here.
+    EVENT_DELIVERY: str = _str("EVENT_DELIVERY", "pull").lower()
+    # Messages each role's subscription hands this process at once.
     PULL_MAX_MESSAGES: int = _int("PULL_MAX_MESSAGES", 2)
     # The longest a run may hold its message; the client keeps extending the ack deadline until then.
     PULL_MAX_LEASE_SECONDS: int = _int("PULL_MAX_LEASE_SECONDS", 3600)

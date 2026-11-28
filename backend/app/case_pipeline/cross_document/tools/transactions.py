@@ -9,7 +9,7 @@ from langchain_core.tools import tool
 from ....fraud_detection.numerical_validation.common import parse_field_date
 from ....fraud_detection.numerical_validation.statements import card_usage, recurring_payments, repeated_payments
 from ..evidence import mask_identifiers, signed_amount, transaction_summary
-from ...risk.supporting_documents import _counterparty_from_description
+from ...risk.supporting_documents import counterparty_from_description
 from .common import (
     MAX_ROWS, ToolKit, direction_ok, in_range, row_date, statement_period, statement_rows, unavailable,
 )
@@ -19,7 +19,7 @@ _NO_TRANSACTIONS = "This document has no transactions."
 
 def _counterparty_name(row: dict) -> str:
     """The counterparty a row names, or the one printed in its description."""
-    return str(row.get("counterparty") or _counterparty_from_description(str(row.get("description") or "")) or "")
+    return str(row.get("counterparty") or counterparty_from_description(str(row.get("description") or "")) or "")
 
 
 def build_transaction_tools(kit: ToolKit) -> list:

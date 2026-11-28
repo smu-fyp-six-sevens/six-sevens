@@ -1,5 +1,5 @@
-# Workload Identity on GKE: each pod's Kubernetes account (deploy/helm, <namespace>/<name>) acts as the same Google
-# account its Cloud Run service uses (run-<name>), so the role table's grants carry over unchanged.
+# Workload Identity on GKE: each pod's Kubernetes account (deploy/helm, <namespace>/<name>) acts as its role's Google
+# account (run-<name>), which holds the role table's grants.
 
 locals {
   # Google account name -> its pods' namespace. Backend roles live in a namespace named after the role.
@@ -18,7 +18,7 @@ resource "google_service_account_iam_member" "gke_workload_identity" {
   depends_on = [google_container_cluster.prod]
 }
 
-# Each consumer pulls its own subscription (events/pull.py). Granted from phase 1; used once migration.json lists it.
+# Each consumer pulls its own subscription (events/pull.py).
 resource "google_pubsub_subscription_iam_member" "pull" {
   for_each     = var.gke_enabled ? local.subscriptions : {}
   subscription = google_pubsub_subscription.push[each.key].id

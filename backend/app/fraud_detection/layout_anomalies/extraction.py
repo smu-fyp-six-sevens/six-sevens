@@ -17,7 +17,7 @@ from .common import (
 from ..shared.pdf_pages import page as _page, pages as _pages
 
 
-def _open_document(file_bytes: bytes) -> pymupdf.Document:
+def open_document(file_bytes: bytes) -> pymupdf.Document:
     """Open a PDF or a photo. The layout rules do not depend on the container."""
     if file_bytes.startswith(b"\x89PNG"):
         filetype = "png"

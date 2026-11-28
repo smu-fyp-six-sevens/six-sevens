@@ -43,7 +43,7 @@ from ...fraud_detection.dates.date_anomalies import check_date_anomalies
 from ...fraud_detection.font_consistency import check_font_consistency
 from ...fraud_detection.images.image_manipulation import check_image_manipulation, check_image_tampering
 from ...fraud_detection.layout_anomalies import check_layout_anomalies
-from ...fraud_detection.layout_anomalies.extraction import _open_document as _open_layout_document
+from ...fraud_detection.layout_anomalies.extraction import open_document as _open_layout_document
 from ...fraud_detection.shared.file_facts import describe_file
 from ...fraud_detection.shared.pdf_pages import pages as pdf_pages
 from ...fraud_detection.pages import check_page_consistency

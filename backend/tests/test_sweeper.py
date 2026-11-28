@@ -6,7 +6,8 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app import auth, detection_results, monitoring, sweeper
+from app import auth, detection_results, document_repository, monitoring, sweeper
+from app.case_pipeline import repository as case_repository
 from app.config import settings
 from app.events import Event, types
 from app.models import DocumentRecord, DocumentStatus
@@ -89,55 +90,89 @@ def test_sweep_requested_is_ignored_unless_enabled():
     sweep.assert_not_awaited()
 
 
-def test_a_worker_ignores_another_workers_recovery():
-    with patch("app.document_repository.update_status") as update:
-        asyncio.run(doc_worker.on_recovery_requested(_recovery("detection-worker", "detecting", 1)))
-    update.assert_not_called()
+@pytest.fixture
+def db(monkeypatch) -> FakeSupabase:
+    """The documents, detection results and case runs the workers write, in memory: tests read back what was stored."""
+    fake = FakeSupabase(keys={"detection_results": ("document_id",), "case_analysis_runs": ("run_id",)})
+    monkeypatch.setattr(document_repository, "supabase_client", fake)
+    monkeypatch.setattr(detection_results, "service_supabase_client", lambda: fake)
+    monkeypatch.setattr(case_repository, "supabase_client", fake)
+    return fake
 
 
-def test_doc_worker_requeues_and_reruns_a_stuck_document():
+def _seed(db: FakeSupabase, status: DocumentStatus) -> dict:
+    return db.add("documents", {
+        "id": "doc-1", "case_id": "case-1", "filename": "doc-1.pdf", "status": status.value, "retry_count": 0,
+        "uploaded_at": NOW.isoformat(), "queued_at": None, "processing_started_at": None, "failure_reason": None,
+        "evidence": [], "fulfilled_requirements": [],
+    })
+
+
+def _status(db: FakeSupabase) -> str:
+    [row] = db.rows("documents", id="doc-1")
+    return row["status"]
+
+
+def test_a_worker_ignores_another_workers_recovery(db):
+    _seed(db, DocumentStatus.DETECTING)
+    asyncio.run(doc_worker.on_recovery_requested(_recovery("detection-worker", "detecting", 1)))
+    assert _status(db) == "detecting"
+
+
+def test_doc_worker_requeues_and_reruns_a_stuck_document(db):
+    _seed(db, DocumentStatus.PROCESSING)
+    seen: list[dict] = []
+
+    async def finish(*args, **kwargs):
+        [row] = db.rows("documents", id="doc-1")
+        seen.append(dict(row))
+        row["status"] = "analyzed"
+
     with (
-        patch("app.document_repository.update_status", return_value=True) as update,
-        patch("app.workers.documents._run", AsyncMock()) as run,
-        patch("app.document_repository.get_document", return_value=_doc("doc-1", DocumentStatus.ANALYZED, 0)),
+        patch("app.workers.documents._run", AsyncMock(side_effect=finish)) as run,
         patch("app.workers.recovery.report", AsyncMock()) as report,
     ):
         asyncio.run(doc_worker.on_recovery_requested(_recovery("doc-worker", "processing", 1)))
-    args, kwargs = update.call_args
-    assert args[1] == DocumentStatus.QUEUED and kwargs["expected_current_statuses"] == [DocumentStatus.PROCESSING]
+    assert [(row["status"], bool(row["queued_at"])) for row in seen] == [("queued", True)]  # re-queued, then run
     run.assert_awaited_once()
     assert report.await_args.args[2:] == (types.DOCUMENT_RECOVERED, "success")
 
 
-def test_doc_worker_fails_the_document_past_the_attempt_limit():
+def test_doc_worker_recovery_leaves_a_document_that_moved_on(db):
+    _seed(db, DocumentStatus.ANALYZED)
+    with patch("app.workers.documents._run", AsyncMock()) as run, patch("app.workers.recovery.report", AsyncMock()) as report:
+        asyncio.run(doc_worker.on_recovery_requested(_recovery("doc-worker", "processing", 1)))
+    assert _status(db) == "analyzed"
+    run.assert_not_awaited()
+    report.assert_not_awaited()
+
+
+def test_doc_worker_fails_the_document_past_the_attempt_limit(db):
+    _seed(db, DocumentStatus.QUEUED)
     with (
-        patch("app.document_repository.update_status", return_value=True) as update,
         patch("app.workers.documents._run", AsyncMock()) as run,
         patch("app.workers.recovery.report", AsyncMock()) as report,
     ):
         asyncio.run(doc_worker.on_recovery_requested(_recovery("doc-worker", "queued", 4)))
-    assert update.call_args.args[1] == DocumentStatus.FAILED
+    [row] = db.rows("documents", id="doc-1")
+    assert row["status"] == "failed" and "Stuck while queued" in row["failure_reason"]
     run.assert_not_awaited()
     assert report.await_args.args[2] == types.RECOVERY_EXHAUSTED
 
 
-def test_detection_worker_does_nothing_when_the_run_already_moved_on():
-    with (
-        patch("app.document_repository.update_status", return_value=False),
-        patch("app.workers.detection.run", AsyncMock()) as run,
-    ):
+def test_detection_worker_does_nothing_when_the_run_already_moved_on(db):
+    _seed(db, DocumentStatus.DETECTED)
+    with patch("app.workers.detection.run", AsyncMock()) as run:
         asyncio.run(detection_worker.on_recovery_requested(_recovery("detection-worker", "detecting", 1)))
+    assert _status(db) == "detected"
     run.assert_not_awaited()
 
 
-def test_detection_worker_gives_up_past_the_attempt_limit_keeping_the_earlier_report(monkeypatch):
+def test_detection_worker_gives_up_past_the_attempt_limit_keeping_the_earlier_report(db):
     # The document had a report from an earlier run; the rerun the sweeper found stuck never finished.
-    results = FakeSupabase(keys={"detection_results": ("document_id",)})
-    monkeypatch.setattr(detection_results, "service_supabase_client", lambda: results)
+    _seed(db, DocumentStatus.DETECTING)
     detection_results.save_report("doc-1", {"verdict": "flagged", "summary": "Earlier run.", "findings": []})
     with (
-        patch("app.document_repository.update_status", return_value=True) as update,
-        patch("app.document_repository.end_unfinished_detection") as end_run,
         patch("app.workers.detection.run", AsyncMock()) as run,
         patch("app.workers.detection.langgraph_trace.flush"),
         patch("app.workers.recovery.report", AsyncMock()) as report,
@@ -146,27 +181,43 @@ def test_detection_worker_gives_up_past_the_attempt_limit_keeping_the_earlier_re
         asyncio.run(detection_worker.on_recovery_requested(
             _recovery("detection-worker", "detecting", settings.RECOVERY_MAX_ATTEMPTS + 1)))
 
-    args, kwargs = update.call_args
-    assert args[1] == DocumentStatus.APPROVED
-    assert kwargs["expected_current_statuses"] == [DocumentStatus.DETECTING]
     run.assert_not_awaited()
+    assert _status(db) == "detected"  # the earlier report stands, so the case can still be analysed
     report_kept, error = detection_results.get("doc-1")
     assert report_kept["summary"] == "Earlier run."
     assert error == f"Detection stopped responding; automatic recovery gave up after {settings.RECOVERY_MAX_ATTEMPTS} attempts."
-    end_run.assert_called_once_with("doc-1", has_report=True)
     assert report.await_args.args[2:] == (types.RECOVERY_EXHAUSTED, "failed")
     snapshot.assert_awaited_once_with("case-1", realtime_covers=True)
 
 
-def test_case_worker_marks_a_stuck_run_failed_without_rerunning_it():
+def test_detection_worker_gives_up_with_no_report_back_to_approved(db):
+    _seed(db, DocumentStatus.DETECTING)
+    with (
+        patch("app.workers.detection.run", AsyncMock()),
+        patch("app.workers.detection.langgraph_trace.flush"),
+        patch("app.workers.recovery.report", AsyncMock()),
+        patch("app.workers.detection.push_case_snapshot", AsyncMock()),
+    ):
+        asyncio.run(detection_worker.on_recovery_requested(
+            _recovery("detection-worker", "detecting", settings.RECOVERY_MAX_ATTEMPTS + 1)))
+
+    assert _status(db) == "approved"  # locked and runnable again
+    report_kept, error = detection_results.get("doc-1")
+    assert report_kept is None and error.startswith("Detection stopped responding")
+
+
+def test_case_worker_marks_a_stuck_run_failed_without_rerunning_it(db):
+    db.add("case_analysis_runs", {"run_id": "run-1", "case_id": "case-1", "status": "running"})
+    db.add("case_analysis_runs", {"run_id": "run-2", "case_id": "case-1", "status": "running"})
     event = _recovery("case-worker", "case_analysis", 1, run_id="run-1")
     with (
-        patch("app.case_pipeline.repository.fail_if_running", return_value=True) as fail,
         patch("app.workers.recovery.report", AsyncMock()) as report,
         patch("app.case_pipeline.service.run_requested", AsyncMock()) as rerun,
     ):
         asyncio.run(case_worker.on_recovery_requested(event))
-    assert fail.call_args.args[0] == "run-1"
+    [stopped] = db.rows("case_analysis_runs", run_id="run-1")
+    assert stopped["status"] == "failed" and stopped["finished_at"] and "stopped responding" in stopped["error"]
+    assert db.rows("case_analysis_runs", run_id="run-2")[0]["status"] == "running"  # only the stuck one
     assert report.await_args.args[2] == types.RECOVERY_EXHAUSTED
     rerun.assert_not_awaited()
 
@@ -238,25 +289,22 @@ def test_an_approved_document_whose_detection_never_started_is_stuck():
     assert types.DOCUMENT_APPROVED in actions  # timed from the approval, not the upload
 
 
-def test_the_detection_worker_runs_detection_for_a_lost_approval():
+def test_the_detection_worker_runs_detection_for_a_lost_approval(db):
     with (
         patch("app.workers.detection.run", AsyncMock()) as run,
         patch("app.workers.detection._report_recovery", AsyncMock()) as reported,
-        patch("app.workers.detection.detection_results.save_error") as save_error,
     ):
         asyncio.run(detection_worker.on_recovery_requested(_recovery("detection-worker", "approved", 1)))
 
     # Claimed from approved like the original would have: a late original then finds it taken.
     run.assert_awaited_once_with("doc-1", "case-1", start_from=[DocumentStatus.APPROVED])
     reported.assert_awaited_once()
-    save_error.assert_not_called()
+    assert db.rows("detection_results") == []  # no error written: it was only started late
 
 
-def test_past_the_attempt_limit_a_lost_approval_gets_an_error_the_officer_can_retry_from():
+def test_past_the_attempt_limit_a_lost_approval_gets_an_error_the_officer_can_retry_from(db):
     with (
         patch("app.workers.detection.run", AsyncMock()) as run,
-        patch("app.workers.detection.detection_results.has_report", return_value=False),
-        patch("app.workers.detection.detection_results.save_error") as save_error,
         patch("app.workers.recovery.report", AsyncMock()) as report,
         patch("app.workers.detection.push_case_snapshot", AsyncMock()) as snapshot,
     ):
@@ -264,24 +312,24 @@ def test_past_the_attempt_limit_a_lost_approval_gets_an_error_the_officer_can_re
             _recovery("detection-worker", "approved", settings.RECOVERY_MAX_ATTEMPTS + 1)))
 
     run.assert_not_awaited()
-    document_id, error = save_error.call_args.args
-    assert document_id == "doc-1" and error.startswith("Detection never started")
+    stored_report, error = detection_results.get("doc-1")
+    assert stored_report is None and error.startswith("Detection never started")
     assert report.await_args.args[2:] == (types.RECOVERY_EXHAUSTED, "failed")
     snapshot.assert_awaited_once()
 
 
-def test_past_the_attempt_limit_a_document_that_got_a_report_meanwhile_is_left_alone():
+def test_past_the_attempt_limit_a_document_that_got_a_report_meanwhile_is_left_alone(db):
+    detection_results.save_report("doc-1", {"verdict": "flagged", "summary": "Arrived late.", "findings": []})
     with (
         patch("app.workers.detection.run", AsyncMock()) as run,
-        patch("app.workers.detection.detection_results.has_report", return_value=True),
-        patch("app.workers.detection.detection_results.save_error") as save_error,
         patch("app.workers.recovery.report", AsyncMock()) as report,
     ):
         asyncio.run(detection_worker.on_recovery_requested(
             _recovery("detection-worker", "approved", settings.RECOVERY_MAX_ATTEMPTS + 1)))
 
     run.assert_not_awaited()
-    save_error.assert_not_called()
+    stored_report, error = detection_results.get("doc-1")
+    assert stored_report["summary"] == "Arrived late." and error is None
     report.assert_not_awaited()
 
 

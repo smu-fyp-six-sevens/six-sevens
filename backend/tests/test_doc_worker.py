@@ -4,9 +4,44 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, patch
 
+import pytest
+
+from app import document_repository
 from app.events import Event, types
 from app.models import DocumentRecord, DocumentStatus
 from app.workers import documents as doc_worker
+from tests.support.fake_supabase import FakeSupabase
+
+
+@pytest.fixture
+def db(monkeypatch) -> FakeSupabase:
+    """The real document_repository on an in-memory table, so a test reads back the row the worker wrote."""
+    fake = FakeSupabase()
+    monkeypatch.setattr(document_repository, "supabase_client", fake)
+    return fake
+
+
+def _seed(db: FakeSupabase, status: DocumentStatus = DocumentStatus.QUEUED, **overrides) -> dict:
+    row = {
+        "id": "doc-1", "case_id": "case-1", "filename": "statement.pdf", "storage_path": "case-1/doc-1_statement.pdf",
+        "status": status.value, "retry_count": 0, "uploaded_at": "2026-08-26T00:00:00Z", "processing_started_at": None,
+        "failure_reason": None, "document_type": None,
+        "evidence": [], "fulfilled_requirements": [],
+    }
+    return db.add("documents", {**row, **overrides})
+
+
+def _stored(db: FakeSupabase) -> dict:
+    [row] = db.rows("documents", id="doc-1")
+    return row
+
+
+def _pipeline_ending(db: FakeSupabase, status: DocumentStatus, seen: list[dict]) -> AsyncMock:
+    """A pipeline that, like the real one, leaves the row in its end status; `seen` gets the row it started from."""
+    async def run(document_id: str) -> None:
+        seen.append(dict(_stored(db)))
+        _stored(db)["status"] = status.value
+    return AsyncMock(side_effect=run)
 
 
 def _make_document(
@@ -26,51 +61,39 @@ def _uploaded(document_id: str = "doc-1") -> Event:
     return Event(type=types.DOCUMENT_UPLOADED, document_id=document_id, case_id="case-1")
 
 
-async def test_missing_document_runs_nothing(published_events) -> None:
-    with (
-        patch("app.workers.documents.document_repository") as mock_repo,
-        patch("app.workers.documents.langgraph_pipeline") as mock_pipeline,
-    ):
-        mock_repo.get_document.return_value = None
-
+async def test_missing_document_runs_nothing(db, published_events) -> None:
+    with patch("app.workers.documents.langgraph_pipeline") as mock_pipeline:
         await doc_worker.on_queued(_uploaded("missing-doc"))
 
-    mock_repo.update_status.assert_not_called()
+    assert db.rows("documents") == []
     mock_pipeline.process_document.assert_not_called()
     assert published_events == []
 
 
-async def test_queued_document_is_claimed_then_run_then_announced(published_events) -> None:
-    with (
-        patch("app.workers.documents.document_repository") as mock_repo,
-        patch("app.workers.documents.langgraph_pipeline") as mock_pipeline,
-    ):
-        mock_repo.get_document.side_effect = [_make_document(), _make_document(status=DocumentStatus.ANALYZED)]
-        mock_repo.update_status.return_value = True
-        mock_pipeline.process_document = AsyncMock()
+async def test_queued_document_is_claimed_then_run_then_announced(db, published_events) -> None:
+    _seed(db)
+    started: list[dict] = []
+    pipeline = _pipeline_ending(db, DocumentStatus.ANALYZED, started)
 
+    with patch("app.workers.documents.langgraph_pipeline.process_document", pipeline):
         await doc_worker.on_queued(_uploaded())
 
-    args, kwargs = mock_repo.update_status.call_args
-    assert args[:2] == ("doc-1", DocumentStatus.PROCESSING)
-    assert kwargs["expected_current_statuses"] == [DocumentStatus.QUEUED]
-    mock_pipeline.process_document.assert_awaited_once_with("doc-1")
+    # The pipeline found the document claimed (processing, stamped), and left it analyzed.
+    assert [row["status"] for row in started] == ["processing"] and started[0]["processing_started_at"]
+    assert _stored(db)["status"] == "analyzed"
+    pipeline.assert_awaited_once_with("doc-1")
     assert [(e.type, e.actor, e.outcome) for e in published_events] == [
         (types.DOCUMENT_ANALYZED, "doc-worker", "success")
     ]
     assert published_events[0].duration_ms is not None
 
 
-async def test_the_end_event_carries_the_versions_of_the_agents_it_used(published_events) -> None:
+async def test_the_end_event_carries_the_versions_of_the_agents_it_used(db, published_events) -> None:
+    _seed(db)
     with (
-        patch("app.workers.documents.document_repository") as mock_repo,
-        patch("app.workers.documents.langgraph_pipeline") as mock_pipeline,
+        patch("app.workers.documents.langgraph_pipeline.process_document", _pipeline_ending(db, DocumentStatus.ANALYZED, [])),
         patch("app.workers.recovery.agent_versions.for_run", return_value={"classifier": "fp-1"}) as for_run,
     ):
-        mock_repo.get_document.side_effect = [_make_document(), _make_document(status=DocumentStatus.ANALYZED)]
-        mock_repo.update_status.return_value = True
-        mock_pipeline.process_document = AsyncMock()
-
         await doc_worker.on_queued(_uploaded())
 
     for_run.assert_called_once_with("document")
@@ -93,82 +116,75 @@ def test_a_metered_run_records_its_agent_versions_even_when_it_raises() -> None:
     assert meter.usage["agent_versions"] == {"lead": "fp-2"}
 
 
-async def test_a_repeat_delivery_of_a_started_document_is_skipped(published_events) -> None:
-    with (
-        patch("app.workers.documents.document_repository") as mock_repo,
-        patch("app.workers.documents.langgraph_pipeline") as mock_pipeline,
-    ):
-        mock_repo.get_document.return_value = _make_document(status=DocumentStatus.PROCESSING)
+async def test_a_repeat_delivery_of_a_started_document_is_skipped(db, published_events) -> None:
+    started_at = "2026-11-01T00:00:00+00:00"
+    _seed(db, DocumentStatus.PROCESSING, processing_started_at=started_at)
 
+    with patch("app.workers.documents.langgraph_pipeline") as mock_pipeline:
         await doc_worker.on_queued(_uploaded())
 
-    mock_repo.update_status.assert_not_called()
+    assert (_stored(db)["status"], _stored(db)["processing_started_at"]) == ("processing", started_at)
     mock_pipeline.process_document.assert_not_called()
     assert published_events == []
 
 
-async def test_a_lost_claim_does_not_run_the_pipeline() -> None:
+async def test_a_lost_claim_does_not_run_the_pipeline(db) -> None:
+    _seed(db)
+    real_get = document_repository.get_document
+
+    def get_then_lose_it(*args, **kwargs):
+        document = real_get(*args, **kwargs)
+        _stored(db)["status"] = "cancelled"  # the officer cancelled between the read and the claim
+        return document
+
     with (
-        patch("app.workers.documents.document_repository") as mock_repo,
+        patch("app.workers.documents.document_repository.get_document", get_then_lose_it),
         patch("app.workers.documents.langgraph_pipeline") as mock_pipeline,
     ):
-        mock_repo.get_document.return_value = _make_document()
-        mock_repo.update_status.return_value = False
-
         await doc_worker.on_queued(_uploaded())
 
+    assert _stored(db)["status"] == "cancelled"
     mock_pipeline.process_document.assert_not_called()
 
 
-async def test_slow_start_still_runs() -> None:
+async def test_slow_start_still_runs(db) -> None:
+    _seed(db)
     late = Event(
         type=types.DOCUMENT_UPLOADED, document_id="doc-1",
         occurred_at=datetime.now(timezone.utc) - timedelta(seconds=30),
     )
-    with (
-        patch("app.workers.documents.document_repository") as mock_repo,
-        patch("app.workers.documents.langgraph_pipeline") as mock_pipeline,
-    ):
-        mock_repo.get_document.return_value = _make_document()
-        mock_repo.update_status.return_value = True
-        mock_pipeline.process_document = AsyncMock()
+    started: list[dict] = []
 
+    with patch("app.workers.documents.langgraph_pipeline.process_document", _pipeline_ending(db, DocumentStatus.ANALYZED, started)):
         await doc_worker.on_queued(late)
 
-    mock_pipeline.process_document.assert_awaited_once_with("doc-1")
+    assert [row["status"] for row in started] == ["processing"]
+    assert _stored(db)["status"] == "analyzed"
 
 
-async def test_an_unhandled_error_marks_the_document_failed_and_announces_it(published_events) -> None:
-    with (
-        patch("app.workers.documents.document_repository") as mock_repo,
-        patch("app.workers.documents.langgraph_pipeline") as mock_pipeline,
-    ):
-        failed = _make_document(status=DocumentStatus.FAILED)
-        failed.failure_reason = "Unhandled processing error: boom"
-        mock_repo.get_document.side_effect = [_make_document(), failed]
-        mock_repo.update_status.return_value = True
-        mock_pipeline.process_document = AsyncMock(side_effect=RuntimeError("boom"))
+async def test_an_unhandled_error_marks_the_document_failed_and_announces_it(db, published_events) -> None:
+    _seed(db)
 
+    with patch("app.workers.documents.langgraph_pipeline.process_document", AsyncMock(side_effect=RuntimeError("boom"))):
         await doc_worker.on_queued(_uploaded())
 
-    assert mock_repo.update_status.call_args.args[:2] == ("doc-1", DocumentStatus.FAILED)
+    assert (_stored(db)["status"], _stored(db)["failure_reason"]) == ("failed", "Unhandled processing error: boom")
     assert [(e.type, e.outcome) for e in published_events] == [(types.DOCUMENT_FAILED, "failed")]
 
 
-async def test_retyped_reruns_extraction_only() -> None:
-    with (
-        patch("app.workers.documents.document_repository") as mock_repo,
-        patch("app.workers.documents.langgraph_pipeline") as mock_pipeline,
-    ):
-        mock_repo.get_document.return_value = _make_document(status=DocumentStatus.ANALYZED)
-        mock_pipeline.rerun_extraction = AsyncMock()
+async def test_retyped_reruns_extraction_only(db) -> None:
+    _seed(db, DocumentStatus.EXTRACTING, processing_started_at="2026-11-16T00:00:00+00:00")
 
+    with patch("app.workers.documents.langgraph_pipeline") as mock_pipeline:
+        mock_pipeline.rerun_extraction = AsyncMock()
         await doc_worker.on_retyped(Event(
             type=types.DOCUMENT_RETYPED, document_id="doc-1", detail={"requested_at": "2026-11-16T00:00:00+00:00"},
         ))
 
     mock_pipeline.rerun_extraction.assert_awaited_once_with("doc-1")
     mock_pipeline.process_document.assert_not_called()
+    # The claim restamped the row, so a repeat of the same event no longer matches.
+    assert _stored(db)["processing_started_at"] != "2026-11-16T00:00:00+00:00"
 
 
 async def test_an_officer_cancel_interrupts_the_run_here(published_events) -> None:
@@ -291,30 +307,35 @@ async def test_a_retype_with_no_requested_at_runs_and_claims_nothing(published_e
 # re-report a failure the first delivery already reported.
 
 
-async def test_an_upload_event_for_a_document_no_longer_queued_runs_and_announces_nothing(published_events) -> None:
+async def test_an_upload_event_for_a_document_no_longer_queued_runs_and_announces_nothing(db, published_events) -> None:
     for status in (DocumentStatus.ANALYZED, DocumentStatus.FAILED, DocumentStatus.PROCESSING):
         published_events.clear()
-        with (
-            patch("app.workers.documents.document_repository") as mock_repo,
-            patch("app.workers.documents.langgraph_pipeline") as mock_pipeline,
-        ):
-            mock_repo.get_document.return_value = _make_document(status=status)
+        db.tables.clear()
+        _seed(db, status)
+        with patch("app.workers.documents.langgraph_pipeline") as mock_pipeline:
             await doc_worker.on_queued(_uploaded())
 
-        mock_repo.update_status.assert_not_called()
+        assert _stored(db)["status"] == status.value and _stored(db)["processing_started_at"] is None
         mock_pipeline.process_document.assert_not_called()
         assert published_events == [], status
 
 
-async def test_an_upload_event_whose_claim_is_lost_announces_nothing(published_events) -> None:
-    # Queued when read, but another delivery claimed it first.
+async def test_an_upload_event_whose_claim_is_lost_announces_nothing(db, published_events) -> None:
+    # Queued when read, but another delivery claimed it and finished first.
+    _seed(db)
+    real_get = document_repository.get_document
+
+    def get_then_lose_it(*args, **kwargs):
+        document = real_get(*args, **kwargs)
+        _stored(db)["status"] = "analyzed"
+        return document
+
     with (
-        patch("app.workers.documents.document_repository") as mock_repo,
+        patch("app.workers.documents.document_repository.get_document", get_then_lose_it),
         patch("app.workers.documents.langgraph_pipeline") as mock_pipeline,
     ):
-        mock_repo.get_document.side_effect = [_make_document(), _make_document(status=DocumentStatus.ANALYZED)]
-        mock_repo.update_status.return_value = False
         await doc_worker.on_queued(_uploaded())
 
+    assert _stored(db)["processing_started_at"] is None
     mock_pipeline.process_document.assert_not_called()
     assert published_events == []

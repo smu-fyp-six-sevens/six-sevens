@@ -1,4 +1,4 @@
-# Defaults for every install. The roles themselves (sizes, secrets, env, which consumers run) come from
+# Defaults for every install. The roles themselves (sizes, secrets, env, which take events) come from
 # values-roles.yaml, generated from deploy/terraform/*.json; pass it with every install (-f values-roles.yaml).
 # Overlays: values-prod.yaml (GKE) and values-kind.yaml (the CI smoke test).
 
@@ -23,7 +23,7 @@ envOverrides: {}
 # The local Pub/Sub emulator (kind only).
 pubsubEmulatorHost: ""
 
-# GKE Workload Identity: each pod's Kubernetes account acts as its role's Google account (run-<name>), as on Cloud Run.
+# GKE Workload Identity: each pod's Kubernetes account acts as its role's Google account (run-<name>).
 workloadIdentity:
   enabled: true
 
@@ -40,8 +40,6 @@ autoscaling:
   pollingSeconds: 15
 # Every role at one replica, consumers included (kind).
 singleReplica: false
-# Run every consumer whether or not migration.json lists it (kind only: never in prod).
-enableAllRoles: false
 # Replace every pod's CPU and memory (kind's node is small); empty keeps the role's own.
 resourcesOverride: {}
 

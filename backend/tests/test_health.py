@@ -179,7 +179,7 @@ def _doc_statuses(**env: str) -> dict[str, int]:
 
 
 def test_deployed_the_api_docs_and_schema_are_not_served() -> None:
-    statuses = _doc_statuses(EVENT_TRANSPORT="pubsub", GOOGLE_CLOUD_PROJECT="test-project", EVENT_DELIVERY="push")
+    statuses = _doc_statuses(EVENT_TRANSPORT="pubsub", GOOGLE_CLOUD_PROJECT="test-project", EVENT_DELIVERY="pull")
 
     assert statuses == {path: 404 for path in _DOC_PATHS}
 
@@ -190,43 +190,31 @@ def test_in_process_the_api_docs_and_schema_are_served() -> None:
 
 
 # --- Pull mode -----------------------------------------------------------------------------
-# PUSHES and PULLS are read at import, so the pull-mode app is imported in a fresh process.
+# PULLS is read at import, so the deployed app is imported in a fresh process.
 
 _PULL_PROBE = """
 import json
 from fastapi.testclient import TestClient
 from app import main
 client = TestClient(main.app)
-print(json.dumps({
-    "push_route": any(getattr(r, "path", "") == "/push" for r in main.app.routes),
-    "pushes": main.PUSHES, "pulls": main.PULLS,
-    "push_status": client.post("/push", json={}).status_code,
-}))
-try:
-    main.check_push_verification()
-    print(json.dumps({"verified": True}))
-except RuntimeError as e:
-    print(json.dumps({"verified": False, "error": str(e)}))
+print(json.dumps({"pulls": main.PULLS, "push_status": client.post("/push/doc-worker", json={}).status_code}))
 """
 
 
-def _pull_mode_probe() -> tuple[dict, dict]:
+def _pull_mode_probe() -> dict:
     backend = Path(__file__).resolve().parents[1]
-    env = {k: v for k, v in os.environ.items() if k not in ("PUSH_AUDIENCE", "PUSH_SERVICE_ACCOUNT", "PUBSUB_EMULATOR_HOST")}
-    env.update(EVENT_TRANSPORT="pubsub", GOOGLE_CLOUD_PROJECT="test-project", EVENT_DELIVERY="pull", ROLE="doc-worker")
+    env = {k: v for k, v in os.environ.items() if k != "PUBSUB_EMULATOR_HOST"}
+    env.update(EVENT_TRANSPORT="pubsub", GOOGLE_CLOUD_PROJECT="test-project", ROLE="doc-worker")
+    env.pop("EVENT_DELIVERY", None)
     result = subprocess.run(
         [sys.executable, "-c", _PULL_PROBE], cwd=backend, env=env,
         capture_output=True, text=True, timeout=120, check=True,
     )
-    lines = result.stdout.strip().splitlines()
-    return json.loads(lines[-2]), json.loads(lines[-1])
+    return json.loads(result.stdout.strip().splitlines()[-1])
 
 
-def test_pull_mode_has_no_push_route_and_needs_no_push_audience() -> None:
-    wiring, verification = _pull_mode_probe()
-
-    assert wiring == {"push_route": False, "pushes": False, "pulls": True, "push_status": 404}
-    assert verification == {"verified": True}
+def test_a_deployed_worker_pulls_by_default_and_has_no_push_route() -> None:
+    assert _pull_mode_probe() == {"pulls": True, "push_status": 404}
 
 
 async def test_lifespan_starts_and_stops_the_puller_in_pull_mode() -> None:

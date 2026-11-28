@@ -44,6 +44,37 @@ test.describe('AI agents registry', () => {
     await expect(page.getByRole('dialog').locator('.agent-directory-role')).toHaveText('Anomaly detection specialists');
   });
 
+  test('View prompt loads the agent prompt, and a document type reloads it', async ({ page, backend }) => {
+    await page.goto('/agents');
+    await page.getByRole('button', { name: /^Field extractor,/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'Field extractor' });
+
+    await dialog.getByRole('button', { name: 'View prompt' }).click();
+    // The first document type the agent has prompts for is loaded.
+    await expect(dialog.getByRole('heading', { name: 'System prompt' })).toBeVisible();
+    await expect(dialog.getByText('You are the field_extractor agent.')).toBeVisible();
+    await expect(dialog.getByText('Read the nric fields.')).toBeVisible();
+    await expect(dialog.getByText('This is the prompt as sent, with no case data in it.')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Hide prompt' })).toBeVisible();
+
+    await dialog.getByLabel('Document type').selectOption('fatca_crs');
+    await expect(dialog.getByText('Read the fatca_crs fields.')).toBeVisible();
+    await expect(dialog.getByText('Read the nric fields.')).toHaveCount(0);
+    expect(backend.requestsTo('GET', /^\/agents\/field_extractor\/prompt\?document_type=/).map((r) => r.path)).toEqual([
+      '/agents/field_extractor/prompt?document_type=nric',
+      '/agents/field_extractor/prompt?document_type=fatca_crs',
+    ]);
+
+    await dialog.getByRole('button', { name: 'Hide prompt' }).click();
+    await expect(dialog.getByRole('heading', { name: 'System prompt' })).toBeHidden();
+    // An agent with one prompt has no document type to choose.
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: /^Detection lead,/ }).click();
+    await page.getByRole('dialog', { name: 'Detection lead' }).getByRole('button', { name: 'View prompt' }).click();
+    await expect(page.getByLabel('Document type')).toHaveCount(0);
+    await expect(page.getByText('You are the detection_lead agent.')).toBeVisible();
+  });
+
   test('a model card lists each tool, opens its description on click, and the graph has no unversioned legend when all are versioned', async ({ page, backend }) => {
     void backend;
     await page.goto('/agents');

@@ -1,7 +1,7 @@
 """
-Writes the chart's role values (six-sevens/values-roles.yaml) from Terraform's role table, so the chart can't drift
-from what Cloud Run runs. Sources, all in deploy/terraform: roles.json (sizes, secrets, env), migration.json (the
-consumers GKE runs) and subscriptions.json (which roles consume events; exported from backend/app/events/types.py).
+Writes the chart's role values (six-sevens/values-roles.yaml) from Terraform's role table, so the chart and
+Terraform can't drift. Sources, both in deploy/terraform: roles.json (sizes, secrets, env) and subscriptions.json
+(which roles consume events; exported from backend/app/events/types.py).
 
     python deploy/helm/gen_values.py           # write it
     python deploy/helm/gen_values.py --check   # fail if it's out of date (CI)
@@ -29,17 +29,13 @@ def secret_id(name: str) -> str:
 
 def render() -> str:
     table = json.loads((TERRAFORM / "roles.json").read_text())
-    pull_roles = set(json.loads((TERRAFORM / "migration.json").read_text())["pull_roles"])
     consumers = set(json.loads((TERRAFORM / "subscriptions.json").read_text()))
-    unknown = pull_roles - consumers
-    if unknown:
-        raise SystemExit(f"migration.json lists {sorted(unknown)}, which consume no events")
     roles = {}
     for name, role in table["roles"].items():
         consumer = name in consumers
         gke = role["gke"]
         roles[name] = {
-            # The gke block's sizes where it sets them, else Cloud Run's.
+            # The gke block's sizes where it sets them, else the role's own.
             "cpu": gke.get("cpu", role["cpu"]),
             "memory": gke.get("memory", role["memory"]),
             "concurrency": role["concurrency"],
@@ -48,8 +44,6 @@ def render() -> str:
             "drainSeconds": gke["drain_seconds"],
             "behindGateway": role["public"],
             "consumer": consumer,
-            # A consumer runs on GKE only once its subscription is pulled; a non-consumer (api) always runs.
-            "enabled": (name in pull_roles) if consumer else True,
             "env": role["env"],
             "secrets": [{"env": s, "id": secret_id(s)} for s in role["secrets"]],
         }

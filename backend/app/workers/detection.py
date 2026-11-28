@@ -203,23 +203,27 @@ async def on_recovery_requested(event: Event) -> None:
     if _runs.is_running(document_id):
         logger.info("Detection for document %s is still running here; nothing to recover", document_id)
         return
+    if recovery.exhausted(event):
+        # Ended while still detecting: a rerun that never finished goes back to detected if an earlier report stands.
+        has_report = await asyncio.to_thread(detection_results.has_report, document_id)
+        ended = await asyncio.to_thread(document_repository.end_unfinished_detection, document_id, has_report=has_report)
+        if not ended:
+            logger.info("Document %s is no longer detecting; nothing to recover", document_id)
+            return
+        error = f"Detection stopped responding; automatic recovery gave up after {settings.RECOVERY_MAX_ATTEMPTS} attempts."
+        langgraph_trace.record(document_id, "detection_error", error=error)
+        await asyncio.to_thread(detection_results.save_error, document_id, error)
+        await asyncio.to_thread(langgraph_trace.flush, document_id)
+        await recovery.report(event, _ACTOR, types.RECOVERY_EXHAUSTED, "failed")
+        if event.case_id:
+            await push_case_snapshot(event.case_id, realtime_covers=True)
+        return
     reverted = await asyncio.to_thread(
         document_repository.update_status, document_id, DocumentStatus.APPROVED,
         expected_current_statuses=[DocumentStatus.DETECTING],
     )
     if not reverted:
         logger.info("Document %s is no longer detecting; nothing to recover", document_id)
-        return
-    if recovery.exhausted(event):
-        error = f"Detection stopped responding; automatic recovery gave up after {settings.RECOVERY_MAX_ATTEMPTS} attempts."
-        langgraph_trace.record(document_id, "detection_error", error=error)
-        await asyncio.to_thread(detection_results.save_error, document_id, error)
-        await asyncio.to_thread(langgraph_trace.flush, document_id)
-        # A rerun that never finished leaves the earlier report standing.
-        await asyncio.to_thread(end_unfinished_run, document_id)
-        await recovery.report(event, _ACTOR, types.RECOVERY_EXHAUSTED, "failed")
-        if event.case_id:
-            await push_case_snapshot(event.case_id, realtime_covers=True)
         return
     # Claimed like any run: a redelivered recovery that reverted again finds this one's claim, and the older run,
     # if it was alive after all, finds its stamp gone and saves nothing.

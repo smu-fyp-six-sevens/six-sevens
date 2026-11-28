@@ -1,6 +1,6 @@
 services:
   # doc-worker, detection-worker and case-worker in one container to save memory; in the cloud each is its
-  # own service. Same code and same push endpoints (/push/<role>), so the transport is exercised the same way.
+  # own service. Each role still pulls its own subscription, as on GKE.
   workers:
     build:
       context: ../..
@@ -20,7 +20,7 @@ services:
       PUBSUB_EMULATOR_HOST: pubsub-emulator:8085
       GOOGLE_CLOUD_PROJECT: local
       OTEL_SERVICE_NAME: workers
-      EVENT_DELIVERY: ${EVENT_DELIVERY:-push}
+      EVENT_DELIVERY: pull
     depends_on:
       pubsub-init:
         condition: service_completed_successfully

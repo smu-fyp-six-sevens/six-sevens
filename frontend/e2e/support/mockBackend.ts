@@ -1,6 +1,11 @@
 import type { Page, Route, WebSocketRoute } from '@playwright/test';
-import type { AuditEvent, CaseAnalysis, CaseRisk } from '../../src/services/uploadService/types';
+import type { components } from '../../src/services/api.gen';
+import type { AuditEvent, CaseAnalysis, CaseRisk, FindingReview } from '../../src/services/uploadService/types';
 import { approvalRefusal, isClassificationConfirmed, missingRequiredFields } from './approvalRules';
+
+type AgentPrompt = components['schemas']['AgentPrompt'];
+type ReportMissedIssueRequest = components['schemas']['ReportMissedIssueRequest'];
+type UpdateMissedIssueRequest = components['schemas']['UpdateMissedIssueRequest'];
 
 /**
  * A fake backend for one test: an in-memory "database" plus handlers for
@@ -279,6 +284,8 @@ export class MockBackend {
   contentGuards: Record<string, unknown> = {};
   /** Officers' finding verdicts and sign-offs per case id (finding-reviews routes), enough for the review flow. */
   findingReviews: Record<string, { verdicts: Record<string, unknown>; signOffs: Record<string, unknown> }> = {};
+  /** Missed issues reported so far, to number their ids. */
+  private missedCount = 0;
   /** Notes on cases and documents (GET/POST /cases/:id/notes), signed by the logged-in officer. */
   notes: NoteRow[] = [];
   /** Officers' reviews of groups with no findings to mark, one per case and group, like findings_repository.sign_off. */
@@ -619,6 +626,23 @@ export class MockBackend {
       })));
     }
 
+    // Like routers/agents.py get_agent_prompt_view: the prompt's sections, for one document type where the agent has several.
+    const promptMatch = path.match(/^\/agents\/([^/]+)\/prompt$/);
+    if (promptMatch && method === 'GET') {
+      const agentId = decodeURIComponent(promptMatch[1]);
+      const documentType = url.searchParams.get('document_type');
+      const prompt: AgentPrompt = {
+        agent_id: agentId,
+        document_type: documentType,
+        note: 'This is the prompt as sent, with no case data in it.',
+        sections: [
+          { title: 'System prompt', text: `You are the ${agentId} agent.` },
+          ...(documentType ? [{ title: 'Document type instructions', text: `Read the ${documentType} fields.` }] : []),
+        ],
+      };
+      return json(prompt);
+    }
+
     // --- cases ------------------------------------------------------------
     if (path === '/cases' && method === 'GET') {
       return json(this.casePage(url.searchParams));
@@ -674,12 +698,47 @@ export class MockBackend {
         case: emptyMetrics(),
         documents: {},
         cross_document: emptyMetrics(),
-        checks: { document: [], case: [] },
+        // The checks a missed issue can be filed against (the page's check picker).
+        checks: {
+          document: ['font_consistency_tool', 'numerical_checks_tool', 'metadata_tool'],
+          case: ['cross_document_variance', 'identity_entity_conflict'],
+        },
       });
     };
     const reviewsGet = path.match(/^\/cases\/([^/]+)\/finding-reviews$/);
     if (method === 'GET' && reviewsGet) {
       return reviewState(reviewsGet[1]);
+    }
+    // Issues the officer found that no finding raised (false negatives): reported, corrected and removed by review id.
+    const missedPost = path.match(/^\/cases\/([^/]+)\/finding-reviews\/missed$/);
+    if (method === 'POST' && missedPost) {
+      const issue = (body ?? {}) as Partial<ReportMissedIssueRequest>;
+      const id = `missed-${++this.missedCount}`;
+      const at = '2026-10-31T00:00:00Z';
+      const review: FindingReview = {
+        id, kind: 'missed', scope: issue.scope ?? 'case', document_id: issue.document_id ?? null, fingerprint: null,
+        verdict: null, reviewer: 'officer', check_name: issue.check_name ?? '', check_code: null, agent_decision: null,
+        reason: null, note: issue.note ?? null, severity: null, summary: '', case_id: missedPost[1],
+        created_at: at, updated_at: at,
+      };
+      reviewStore(missedPost[1]).verdicts[id] = review;
+      return reviewState(missedPost[1]);
+    }
+    const reviewById = path.match(/^\/cases\/([^/]+)\/finding-reviews\/([^/]+)$/);
+    if (reviewById && (method === 'PATCH' || method === 'DELETE')) {
+      const store = reviewStore(reviewById[1]);
+      const key = Object.keys(store.verdicts).find((k) => (store.verdicts[k] as FindingReview).id === reviewById[2]);
+      if (!key) return json({ detail: 'Review not found' }, 404);
+      if (method === 'DELETE') {
+        delete store.verdicts[key];
+      } else {
+        const change = (body ?? {}) as Partial<UpdateMissedIssueRequest>;
+        store.verdicts[key] = {
+          ...(store.verdicts[key] as FindingReview),
+          check_name: change.check_name ?? '', note: change.note ?? null, updated_at: '2026-10-31T01:00:00Z',
+        } satisfies FindingReview;
+      }
+      return reviewState(reviewById[1]);
     }
     if (method === 'GET' && path === '/finding-feedback') {
       const ids = url.searchParams.getAll('ids');

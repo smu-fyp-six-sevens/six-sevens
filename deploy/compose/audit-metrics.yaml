@@ -14,8 +14,8 @@ services:
       GOOGLE_CLOUD_PROJECT: local
       CORS_IN_APP: "false"
       OTEL_SERVICE_NAME: audit-metrics
-      EVENT_DELIVERY: ${EVENT_DELIVERY:-push}
-      # Pull mode only: storing an event is quick, so take many at once (its concurrency on Cloud Run).
+      EVENT_DELIVERY: pull
+      # Storing an event is quick, so take many at once.
       PULL_MAX_MESSAGES: "40"
     depends_on:
       pubsub-init:

@@ -5,7 +5,7 @@ import pytest
 
 from app.case_pipeline.models import CrossDocFinding, FindingCategory
 from app.models import DocumentRecord, DocumentStatus, RoutingStatus
-from app.case_pipeline.risk.supporting_documents import _counterparty_from_description, recommend_supporting_documents
+from app.case_pipeline.risk.supporting_documents import counterparty_from_description, recommend_supporting_documents
 
 COMPANY = "ANCHORPOINT INSURANCE BROKERS PTE LTD"
 
@@ -174,7 +174,7 @@ def test_case_with_nothing_needing_evidence_returns_an_empty_list() -> None:
     ],
 )
 def test_counterparty_is_read_from_the_description(description: str, expected: str | None) -> None:
-    assert _counterparty_from_description(description) == expected
+    assert counterparty_from_description(description) == expected
 
 
 def test_extracted_counterparty_wins_over_the_description() -> None:

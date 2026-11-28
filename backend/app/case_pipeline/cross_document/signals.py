@@ -66,7 +66,7 @@ class Movement:
 def movements(fields: dict[str, Any]) -> list[Movement]:
     """A statement's rows with an amount, dated from the statement's period where they print no year."""
     # Imported here: supporting_documents imports this module, and its counterparty reader lives there.
-    from ..risk.supporting_documents import _counterparty_from_description
+    from ..risk.supporting_documents import counterparty_from_description
 
     start, end = period(fields)
     out: list[Movement] = []
@@ -75,7 +75,7 @@ def movements(fields: dict[str, Any]) -> list[Movement]:
         if amount is None:
             continue
         description = str(row.get("description") or "").strip()
-        name = str(row.get("counterparty") or _counterparty_from_description(description) or "").strip()
+        name = str(row.get("counterparty") or counterparty_from_description(description) or "").strip()
         out.append(Movement(index, date_in_period(row.get("date"), start, end), amount, description, name))
     return out
 

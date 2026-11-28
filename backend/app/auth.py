@@ -1,6 +1,6 @@
 """
 A few named accounts (env-configured), gating every route except /health, /health/db,
-/auth/login, /metrics and /push. The signed-in username travels in the token and is what the
+/auth/login and /metrics. The signed-in username travels in the token and is what the
 audit trail records as the actor. No roles, resets or lockouts by design: this is
 a small demo deployment, not a product with an account system.
 

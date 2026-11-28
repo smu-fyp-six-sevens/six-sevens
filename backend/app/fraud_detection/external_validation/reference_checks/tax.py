@@ -15,7 +15,7 @@ from ...numerical_validation.common import (
     format_money,
     MONEY_TOLERANCE,
     table_rows,
-    _skip_reference,
+    skip_reference,
 )
 
 
@@ -36,7 +36,7 @@ def _compute_noa(eci: float, exemption: Exemption, rebate: Rebate | None) -> dic
             "rebate_net": rebate_net, "payable_net": round(tax - rebate_net, 2)}
 
 
-def _noa_year(year_of_assessment: Any) -> int | None:
+def noa_year(year_of_assessment: Any) -> int | None:
     match = re.search(r"\d{4}", str(year_of_assessment or ""))
     return int(match.group(0)) if match else None
 
@@ -143,10 +143,10 @@ def _check_noa_chain(
     A company can be on the partial or the start-up tax exemption, and YA 2026 has two genuine rebate
     versions: the notice passes if any combination fits, and otherwise is reported against the one that fits
     best."""
-    year = _noa_year(year_of_assessment)
+    year = noa_year(year_of_assessment)
     rebates = rebates_for(year) if year is not None else None
     if year is None or rebates is None:
-        return [], _skip_reference("NOA.PAYABLE", f"corporate tax rules for YA {year_of_assessment}")
+        return [], skip_reference("NOA.PAYABLE", f"corporate tax rules for YA {year_of_assessment}")
 
     lines = [(str(r.get("line", "")).strip().lower(), field_number(r, "amount")) for r in table_rows(tax_computation)]
     candidates = [

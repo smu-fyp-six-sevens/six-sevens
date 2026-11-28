@@ -36,13 +36,14 @@ def label(kind: str, title: str, detail: str = "") -> str:
 
 
 class Page:
-    def __init__(self, name: str, width: int, height: int, title: str, subtitle: str):
+    def __init__(self, name: str, width: int, height: int, title: str = "", subtitle: str = ""):
         self.name, self.width, self.height = name, width, height
         self.cells: list[str] = []
         self.geo: dict[str, tuple[int, int, int, int]] = {}
         self.n = 1
-        self.text(title, 40, 20, 1200, 40, "fontSize=28;fontStyle=1;")
-        self.text(subtitle, 40, 70, 1400, 30, "fontSize=16;fontColor=#666666;")
+        if title:  # a page for a slide has none: the slide carries it
+            self.text(title, 40, 20, 1200, 40, "fontSize=28;fontStyle=1;")
+            self.text(subtitle, 40, 70, 1400, 30, "fontSize=16;fontColor=#666666;")
 
     def _id(self) -> str:
         self.n += 1
@@ -129,7 +130,7 @@ def doc_worker() -> Page:
     ys = [150, 290, 520, 730, 870]
     start = p.event("<b>uploaded</b><br>event", 60, ys[0] + 20, 150, 60)
     ingest = p.box("code", "Ingest", "PDF text / OCR, metadata, content guard", x, ys[0], w, h)
-    classify = p.box("haiku", "Classifier agent", "Rules run first; the agent may ask for a second opinion or look at the pages", x, ys[1], w, ah)
+    classify = p.box("sonnet", "Classifier agent", "Rules run first; the agent may ask for a second opinion or look at the pages", x, ys[1], w, ah)
     c_llm = p.box("haiku", "llm_classify", "Haiku second opinion on the type", tx, ys[1], tw, th)
     c_vis = p.box("sonnet", "vision_llm", "Reads the page images when there is little or no text", tx, ys[1] + 100, tw, th)
     extract = p.box("sonnet", "Extractor agent", "A text pass fills the fields with a confidence; weak fields get a bounded second look (90 s limit)", x, ys[2], w, ah)
@@ -152,7 +153,7 @@ def doc_worker() -> Page:
     p.across(extract, e_vis, ys[2] + 140, "2nd, once", dashed=True)
     p.vertical(e_vis, flag, tx + 160)
     p.bar("Every reply is checked by code before it reaches a field · past 90 s, or on a failure, the text pass stands · approved documents are locked", 50, 1010, 1140, 60)
-    p.legend(50, 1090, ["code", "haiku", "sonnet", "officer"])
+    p.legend(50, 1090, ["code", "sonnet", "haiku", "officer"])
     return p
 
 
@@ -176,8 +177,8 @@ def detection() -> Page:
     for i, (name, detail) in enumerate(names):
         specs.append(p.box("haiku", name, detail, xs[i], 330, sw, 100))
         tools.append(p.box("code", "Tools", tool_lists[i], xs[i] + 40, 480, 180, 150))  # centred under its specialist
-    review = p.box("sonnet", "Lead reviews", "Sets severity, may ask one specialist for one second look", 100, 680, 840, 90)
-    merge = p.box("code", "Merge &amp; save", "Hard breaches can't be dismissed", 320, 820, 400, 100)
+    review = p.box("sonnet", "Lead reviews", "Reads the three reports; may ask one specialist for one second look", 100, 680, 840, 90)
+    merge = p.box("code", "Merge &amp; save", "Code sets the verdict; hard breaches can't be dismissed", 320, 820, 400, 100)
     end = p.event("<b>all documents<br>ready</b>", 780, 840, 160, 60)
     p.vertical(start, lead, 520)
     for i in range(3):
@@ -193,7 +194,7 @@ def detection() -> Page:
 
 
 def case_analysis() -> Page:
-    p = Page("3 Case analysis", 1300, 1430, "3 · Case analysis", "case-worker: cross-checks the case once every document is decided and scanned")
+    p = Page("3 Case analysis", 1300, 1290)  # for a slide: no title, bar or legend
     x, w, tx, tw = 280, 480, 840, 400  # the step column, and the tools on its right
     ys = [140, 280, 420, 810, 950, 1090]
     start = p.event("<b>analysis<br>requested</b>", 60, ys[0] + 20, 150, 60)
@@ -205,24 +206,23 @@ def case_analysis() -> Page:
     score = p.box("noai", "Risk score", "Low · Medium · High · Critical, from code, never from a model", x, ys[5], w, 160)
     groups = [
         ("Reading · 3", "list_documents · get_fields · get_business_profile"),
-        ("Transactions · 7", "stats · query · top counterparties · monthly flow · repeated payments · card usage · recurring amounts"),
+        ("Transactions · 7", "stats · query · top counterparties · monthly flow · repeated payments<br>card usage · recurring amounts"),
         ("Comparisons · 4", "periods · identifiers · people · linked people"),
         ("Consistency · 2", "company name · address"),
-        ("Cross-checks · 6", "salary vs credits · revenue vs bank · assessed income vs profit · round trips · customer concentration · statement coverage"),
+        ("Cross-checks · 6", "salary vs credits · revenue vs bank · assessed income vs profit<br>round trips · customer concentration · statement coverage"),
     ]
     for i, (name, detail) in enumerate(groups):
         group = p.box("code", name, detail, tx, ys[2] + i * 70, tw, 60, compact=True)
         p.across(tools, group, ys[2] + i * 70 + 30, dashed=True)
-    requests = p.box("haiku", "Evidence requests (Haiku)", "Suggests documents to ask the client for; code re-scores what each would change", tx, 1100, tw, 60, compact=True)
+    media = p.box("haiku", "Adverse media (Haiku + web search)", "Runs alongside: a note for the officer, never scored", tx, ys[0] + 20, tw, 60, compact=True)
+    requests = p.box("haiku", "Evidence requests (Haiku)", "Suggests documents to ask the client for;<br>code re-scores what each would change", tx, 1100, tw, 60, compact=True)
     summary = p.box("haiku", "Summary writer (Haiku)", "Plain-language summary of the findings; never sets the score", tx, 1180, tw, 60, compact=True)
     p.across(start, compare, ys[0] + 50)
+    p.across(compare, media, ys[0] + 50, dashed=True)
     for a, b in zip((compare, planner, tools, judge, verify), (planner, tools, judge, verify, score)):
         p.vertical(a, b, 520)
     p.across(score, requests, 1130, dashed=True)
     p.across(score, summary, 1210, dashed=True)
-    p.text("at most 7 model calls per case", tx, ys[1] + 40, tw, 20, "fontSize=14;fontColor=#666666;")
-    p.bar("Protected attributes never reach a model · every verdict is verified by code · the score is deterministic", 50, 1290, 1200, 60)
-    p.legend(50, 1370, ["code", "sonnet", "haiku", "noai"])
     return p
 
 

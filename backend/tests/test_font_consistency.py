@@ -345,8 +345,8 @@ def test_overlaps_and_zero_area(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_font_family_returns_original_name_when_stripping_leaves_nothing() -> None:
-    assert fc._font_family("Bold") == "Bold"
-    assert fc._font_family("ABCDEF+Aptos,Bold") == "Aptos"
+    assert fc.font_family("Bold") == "Bold"
+    assert fc.font_family("ABCDEF+Aptos,Bold") == "Aptos"
 
 
 def test_is_underlined_false_for_zero_width_span() -> None:

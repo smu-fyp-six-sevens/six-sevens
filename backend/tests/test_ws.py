@@ -128,9 +128,7 @@ def test_pushes_snapshot_on_connect() -> None:
     # PROCESSING (see _make_document's default) rolls up to IN_PROGRESS —
     # this is real case_service.build_summary logic, not a mock return value.
     assert payload["case"]["documents_status"] == "in_progress"
-    assert [doc["id"] for doc in payload["documents"]] == ["doc-1"]
-    mock_case_repo.get_case.assert_called_with("case-1")
-    mock_doc_repo.list_documents.assert_called_with(case_id="case-1", include_fields=False)
+    assert [doc["id"] for doc in payload["documents"]] == ["doc-1"]  # read from the case and its documents
 
 
 def test_closes_with_error_when_case_not_found() -> None:

@@ -1,11 +1,10 @@
 """
-Only Kong may call the public services (api and audit-metrics). Both are reachable on their own run.app URLs, so
-without this anyone could go around Kong's login and upload rate limits. Kong adds X-Gateway-Key, a shared secret
-(Secret Manager, GATEWAY_SECRET), to every request it forwards (deploy/kong/kong.yml.tmpl); any request without the
-right one is refused here, before routing, for HTTP and WebSocket alike.
+Only Kong may call the public services (api and audit-metrics): a second guard beside the network policies, so
+nothing inside the cluster can go around Kong's login and upload rate limits. Kong adds X-Gateway-Key, a shared
+secret (Secret Manager, GATEWAY_SECRET), to every request it forwards (deploy/kong/kong.yml.tmpl); any request
+without the right one is refused here, before routing, for HTTP and WebSocket alike.
 
-Left open: /health (probes, and it says nothing), /push/... (Pub/Sub's own signed token, events/push.py), and
-/metrics from the container itself (the Managed Prometheus sidecar scrapes over localhost).
+Left open: /health (probes, and it says nothing) and /metrics from the container itself (scraped over localhost).
 """
 
 from __future__ import annotations
@@ -21,7 +20,7 @@ _LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 
 def _is_open(scope: Scope) -> bool:
     path = scope.get("path") or ""
-    if path == "/health" or path.startswith("/push/"):
+    if path == "/health":
         return True
     client = scope.get("client")
     return path == "/metrics" and client is not None and client[0] in _LOOPBACK

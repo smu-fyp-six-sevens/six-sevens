@@ -8,11 +8,6 @@ import { MockBackend } from '../../../e2e/support/mockBackend';
 // backend route fails this test until it is mocked or listed, so the specs can't keep passing against a mock that
 // has quietly fallen behind. Delete a line when its route gets a mock (the test fails if it stays after that).
 const NOT_MOCKED = new Set<string>([
-  // The page calls these, but no spec exercises them yet (missed issues, editing and deleting a review, the prompt view).
-  'POST /cases/{case_id}/finding-reviews/missed',
-  'PATCH /cases/{case_id}/finding-reviews/{review_id}',
-  'DELETE /cases/{case_id}/finding-reviews/{review_id}',
-  'GET /agents/{agent_id}/prompt',
   // Not called by the page: probes, the dev tools, and the case match, which arrives in the case snapshot.
   'GET /health',
   'GET /health/db',

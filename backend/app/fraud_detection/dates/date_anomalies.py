@@ -54,9 +54,9 @@ from ..shared.check_result import CheckResult
 from .date_parsing import date_in_period, parse_date_parts
 from ..font_consistency import ExtractedField
 from ..numerical_validation.common import officer_appointed, officer_role, apply_needs_review, as_number, confidence_by_name, fields_by_name, parse_field_date, table_rows, skip_missing
-from ..numerical_validation.identity_company import _UEN_RE, _is_forward_looking_date_field, _looks_like_date_field
+from ..numerical_validation.identity_company import UEN_RE, is_forward_looking_date_field, looks_like_date_field
 from ..numerical_validation.models import Severity, SkippedCheck
-from ..external_validation.reference_checks.tax import _noa_year
+from ..external_validation.reference_checks.tax import noa_year
 
 
 class _Ctx(BaseModel):
@@ -197,7 +197,7 @@ _ROW_DATE_LABELS: dict[str, list[tuple[str, str]]] = {
 
 
 def _looks_like_date_field_for_extraction(name: str) -> bool:
-    """Broader than numerical_validation._looks_like_date_field: that one
+    """Broader than numerical_validation.looks_like_date_field: that one
     excludes date_of_birth (specific to GEN.DATE_VALID's not-in-the-future
     rule) and doesn't match period-bound field names like
     statement_period_end/financial_year_end that don't contain the word
@@ -275,13 +275,13 @@ def _has_any_date_like_field(ctx: _Ctx) -> bool:
 
 def _check_date_valid(ctx: _Ctx) -> tuple[list[DateFinding], SkippedCheck | None]:
     """GEN.DATE_VALID. Every date-like field must parse. Fields that
-    aren't inherently forward-looking (see _is_forward_looking_date_field
+    aren't inherently forward-looking (see is_forward_looking_date_field
     — due dates, expiry dates, review/renewal dates and the like are
     supposed to be in the future) must also not fall after the submission
     date (today)."""
     date_fields = {
         name: value for name, value in ctx.fields.items()
-        if isinstance(value, str) and _looks_like_date_field(name)
+        if isinstance(value, str) and looks_like_date_field(name)
     }
     if not date_fields:
         return [], skip_missing("GEN.DATE_VALID", "(no date-like fields)")
@@ -297,7 +297,7 @@ def _check_date_valid(ctx: _Ctx) -> tuple[list[DateFinding], SkippedCheck | None
                     "GEN.DATE_VALID", "impossible", f"{name} ({raw!r}) does not parse as a date",
                     field=name, stated=str(raw),
                 ))
-        elif parsed > ctx.today and not _is_forward_looking_date_field(name):
+        elif parsed > ctx.today and not is_forward_looking_date_field(name):
             findings.append(_finding(
                 "GEN.DATE_VALID", "impossible",
                 f"{name} ({parsed.isoformat()}) is after {_as_of(ctx)} — "
@@ -466,7 +466,7 @@ def _check_noa_date_logic(ctx: _Ctx) -> tuple[list[DateFinding], SkippedCheck | 
         return [], skip_missing("NOA.DATE_LOGIC", "noa_date", "year_of_assessment")
     noa_date_raw, ya_raw = values
     noa_date_val = parse_field_date(noa_date_raw)
-    year = _noa_year(ctx.fields.get("year_of_assessment"))
+    year = noa_year(ctx.fields.get("year_of_assessment"))
     if noa_date_val is None or year is None:
         return [], skip_missing("NOA.DATE_LOGIC", "noa_date/year_of_assessment (unparseable)")
 
@@ -779,7 +779,7 @@ def _check_coi_uen_year(ctx: _Ctx) -> tuple[list[DateFinding], SkippedCheck | No
     uen_raw, incorporation_raw = values
     incorporation = parse_field_date(incorporation_raw)
     uen = str(uen_raw).strip().upper()
-    match = _UEN_RE.match(uen)
+    match = UEN_RE.match(uen)
     if incorporation is None or not match:
         return [], skip_missing("COI.UEN_YEAR", "uen/incorporation_date (unparseable)")
     year_prefix = int(match.group(1))

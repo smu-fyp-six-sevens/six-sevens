@@ -1,15 +1,12 @@
 """
 Trace propagation across the event bus: the request that published an event and the worker that handled it are one
-trace, carried as a W3C traceparent in the message attributes (telemetry.inject on publish, continued_from on push).
+trace, carried as a W3C traceparent in the message attributes (telemetry.inject on publish, continued_from on pull).
 """
 from __future__ import annotations
 
-import base64
 from types import SimpleNamespace
 
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
 from opentelemetry import context as otel_context
 from opentelemetry import trace
 from opentelemetry.trace import NonRecordingSpan, SpanContext, TraceFlags
@@ -17,7 +14,7 @@ from opentelemetry.trace import NonRecordingSpan, SpanContext, TraceFlags
 from app import telemetry
 from app.config import settings
 from app.events import Event, bus, registry, types
-from app.events import push as event_push
+from app.events import pull as event_pull
 
 TRACE_ID, SPAN_ID = 0x4BF92F3577B34DA6A3CE929D0E0E4736, 0x00F067AA0BA902B7
 TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
@@ -123,21 +120,21 @@ def clean_registry():
     registry._by_role.update(saved)
 
 
-def test_a_pushed_event_is_handled_in_the_publishers_trace(clean_registry, monkeypatch) -> None:
+async def test_a_pulled_event_is_handled_in_the_publishers_trace(clean_registry) -> None:
     seen: list[int] = []
+    acks: list[str] = []
 
     async def handler(event: Event) -> None:
         seen.append(current_trace_id())
 
     registry.install("detection-worker", {types.DOCUMENT_APPROVED: handler})
-    monkeypatch.setattr(settings, "PUSH_AUDIENCE", "")
-    app = FastAPI()
-    app.include_router(event_push.router)
-    data = base64.b64encode(Event(type=types.DOCUMENT_APPROVED, document_id="doc-1").model_dump_json().encode()).decode()
+    message = SimpleNamespace(
+        data=Event(type=types.DOCUMENT_APPROVED, document_id="doc-1").model_dump_json().encode(),
+        message_id="m-1", delivery_attempt=1, attributes={"traceparent": TRACEPARENT},
+        ack=lambda: acks.append("ack"), nack=lambda: acks.append("nack"),
+    )
 
-    response = TestClient(app).post("/push/detection-worker", json={
-        "message": {"data": data, "messageId": "m-1", "attributes": {"traceparent": TRACEPARENT}},
-    })
+    await event_pull._handle("detection-worker", message)  # type: ignore[arg-type]
 
-    assert response.status_code == 204
+    assert acks == ["ack"]
     assert seen == [TRACE_ID]

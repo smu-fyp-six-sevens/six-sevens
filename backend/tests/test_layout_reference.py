@@ -10,7 +10,7 @@ import pytest
 from app.config import settings
 from app.fraud_detection.layout_anomalies import check_layout_anomalies
 from app.fraud_detection.layout_anomalies import reference as ref
-from app.fraud_detection.layout_anomalies.extraction import _extract_blocks, _open_document
+from app.fraud_detection.layout_anomalies.extraction import _extract_blocks, open_document
 
 LABELS = [
     ((72, 100), "Tax reference number:"),
@@ -66,7 +66,7 @@ def _form(
 
 
 def _blocks(data: bytes):
-    doc = _open_document(data)
+    doc = open_document(data)
     try:
         return _extract_blocks(doc)
     finally:

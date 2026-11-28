@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,6 +14,7 @@ from app.case_pipeline.readiness import is_ready_for_analysis
 from app.case_service import is_case_finalised as real_is_case_finalised  # bound before conftest's stand-in
 from app.case_stage import sync_case_stage as real_sync_case_stage  # bound before conftest's no-op
 from app.main import app
+from tests.support.fake_supabase import FakeSupabase
 from tests.conftest import TEST_USER
 from app.models import (
     AdditionalDocument, AdditionalDocuments, CaseFailure, CaseRecord, CaseRisk, CaseStage, ContributingFinding, DismissedFinding, FindingReview, CaseSummary, DocumentRecord,
@@ -232,86 +233,93 @@ def test_derive_checks_detection_failures_of_the_waiting_documents() -> None:
 # --- Automatic changes ------------------------------------------------------------------------
 
 
-def test_a_derived_change_is_saved() -> None:
-    with (
-        patch("app.case_stage.case_repository") as repo,
-        patch("app.case_stage.derive", return_value=case_stage.StageResult(CaseStage.PENDING_REVIEW)),
-    ):
-        repo.get_case.return_value = _case("processing_documents")
-        repo.set_status.return_value = True
+@pytest.fixture
+def cases(monkeypatch) -> FakeSupabase:
+    """The real case_repository on an in-memory cases table: a test reads back the stage that was stored."""
+    fake = FakeSupabase()
+    monkeypatch.setattr(case_repository, "supabase_client", fake)
+    return fake
 
+
+def _stored_case(cases: FakeSupabase, status: str) -> dict:
+    return cases.add("cases", _case(status).model_dump(mode="json"))
+
+
+def _stage_in_store(cases: FakeSupabase) -> str:
+    [row] = cases.rows("cases", id="case-1")
+    return row["status"]
+
+
+def test_a_derived_change_is_saved(cases) -> None:
+    _stored_case(cases, "processing_documents")
+    with patch("app.case_stage.derive", return_value=case_stage.StageResult(CaseStage.PENDING_REVIEW)):
         assert real_sync_case_stage("case-1") is True
 
-    repo.set_status.assert_called_once_with("case-1", "processing_documents", "pending_review")
+    assert _stage_in_store(cases) == "pending_review"
 
 
-def test_nothing_is_recorded_when_the_stage_has_not_changed() -> None:
-    with (
-        patch("app.case_stage.case_repository") as repo,
-        patch("app.case_stage.derive", return_value=case_stage.StageResult(CaseStage.FRAUD_DETECTION)),
-    ):
-        repo.get_case.return_value = _case("fraud_detection")
-
+def test_nothing_is_recorded_when_the_stage_has_not_changed(cases) -> None:
+    before = dict(_stored_case(cases, "fraud_detection"))
+    with patch("app.case_stage.derive", return_value=case_stage.StageResult(CaseStage.FRAUD_DETECTION)):
         assert real_sync_case_stage("case-1") is False
 
-    repo.set_status.assert_not_called()
+    assert cases.rows("cases") == [before]
 
 
-def test_a_change_another_process_already_made_is_not_recorded_twice() -> None:
+def test_a_change_another_process_already_made_is_not_recorded_twice(cases) -> None:
+    _stored_case(cases, "pending_review")
+    real_get = case_repository.get_case
+
+    def read_then_move(case_id):
+        case = real_get(case_id)
+        cases.rows("cases", id="case-1")[0]["status"] = "fraud_detection"  # another process moved it meanwhile
+        return case
+
     with (
-        patch("app.case_stage.case_repository") as repo,
-        patch("app.case_stage.derive", return_value=case_stage.StageResult(CaseStage.FRAUD_DETECTION)),
+        patch("app.case_stage.case_repository.get_case", read_then_move),
+        patch("app.case_stage.derive", return_value=case_stage.StageResult(CaseStage.PENDING_EVALUATION)),
     ):
-        repo.get_case.return_value = _case("pending_review")
-        repo.set_status.return_value = False  # the compare-and-swap lost: the case moved meanwhile
-
         assert real_sync_case_stage("case-1") is False
 
+    assert _stage_in_store(cases) == "fraud_detection"
 
-def test_a_finalised_case_is_not_moved_by_document_changes() -> None:
-    with (
-        patch("app.case_stage.case_repository") as repo,
-        patch("app.case_stage.derive") as derive,
-    ):
-        repo.get_case.return_value = _case("finalised")
 
+def test_a_finalised_case_is_not_moved_by_document_changes(cases) -> None:
+    _stored_case(cases, "finalised")
+    with patch("app.case_stage.derive") as derive:
         assert real_sync_case_stage("case-1") is False
 
     derive.assert_not_called()
-    repo.set_status.assert_not_called()
+    assert _stage_in_store(cases) == "finalised"
 
 
 # --- Officer changes ------------------------------------------------------------------------
 
 
-def test_a_case_still_missing_documents_cannot_be_finalised() -> None:
-    with patch("app.case_stage.case_repository") as repo:
-        repo.get_case.return_value = _case("documents_incomplete")
+def test_a_case_still_missing_documents_cannot_be_finalised(cases) -> None:
+    _stored_case(cases, "documents_incomplete")
 
-        with pytest.raises(case_stage.StageChangeNotAllowed):
-            case_stage.finalise("case-1")
-
-    repo.set_status.assert_not_called()
-
-
-def test_an_officer_finalises_an_evaluated_case() -> None:
-    with patch("app.case_stage.case_repository") as repo:
-        repo.get_case.return_value = _case("case_analysed")
-        repo.set_status.return_value = True
-
+    with pytest.raises(case_stage.StageChangeNotAllowed):
         case_stage.finalise("case-1")
 
-    repo.set_status.assert_called_once_with("case-1", "case_analysed", "finalised")
+    assert _stage_in_store(cases) == "documents_incomplete"
 
 
-def test_a_case_with_findings_still_to_evaluate_cannot_be_finalised() -> None:
-    with patch("app.case_stage.case_repository") as repo:
-        repo.get_case.return_value = _case("pending_evaluation")
+def test_an_officer_finalises_an_evaluated_case(cases) -> None:
+    _stored_case(cases, "case_analysed")
 
-        with pytest.raises(case_stage.StageChangeNotAllowed, match="Every finding needs a verdict"):
-            case_stage.finalise("case-1")
+    case_stage.finalise("case-1")
 
-    repo.set_status.assert_not_called()
+    assert _stage_in_store(cases) == "finalised"
+
+
+def test_a_case_with_findings_still_to_evaluate_cannot_be_finalised(cases) -> None:
+    _stored_case(cases, "pending_evaluation")
+
+    with pytest.raises(case_stage.StageChangeNotAllowed, match="Every finding needs a verdict"):
+        case_stage.finalise("case-1")
+
+    assert _stage_in_store(cases) == "pending_evaluation"
 
 
 def _finding(fingerprint: str, document_id: str = "doc-1") -> ContributingFinding:
@@ -375,29 +383,26 @@ def test_saving_a_verdict_brings_the_case_stage_up_to_date() -> None:
 
 
 @pytest.mark.parametrize("status", ["open", "pending_review", "fraud_detection", "pending_evaluation", "failed", "finalised"])
-def test_only_an_analysed_case_can_be_finalised(status) -> None:
-    with patch("app.case_stage.case_repository") as repo:
-        repo.get_case.return_value = _case(status)
+def test_only_an_analysed_case_can_be_finalised(cases, status) -> None:
+    _stored_case(cases, status)
 
-        with pytest.raises(case_stage.StageChangeNotAllowed):
-            case_stage.finalise("case-1")
+    with pytest.raises(case_stage.StageChangeNotAllowed):
+        case_stage.finalise("case-1")
 
-    repo.set_status.assert_not_called()
+    assert _stage_in_store(cases) == status
 
 
 # --- What is saved (the acceptance criterion) -------------------------------------------------
 
 
-def test_the_stage_only_moves_from_the_stage_it_was_read_at() -> None:
-    with patch("app.case_repository.supabase_client") as mock_client:
-        update = mock_client.table.return_value.update
-        update.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(data=[])
+def test_the_stage_only_moves_from_the_stage_it_was_read_at(cases) -> None:
+    _stored_case(cases, "pending_review")
 
-        assert case_repository.set_status("case-1", "fraud_detection", "pending_evaluation") is False
+    assert case_repository.set_status("case-1", "fraud_detection", "pending_evaluation") is False
+    assert _stage_in_store(cases) == "pending_review"
 
-    update.assert_called_once_with({"status": "pending_evaluation"})
-    update.return_value.eq.assert_called_once_with("id", "case-1")
-    update.return_value.eq.return_value.eq.assert_called_once_with("status", "fraud_detection")
+    assert case_repository.set_status("case-1", "pending_review", "pending_evaluation") is True
+    assert _stage_in_store(cases) == "pending_evaluation"
 
 
 def test_the_case_summary_carries_its_stage() -> None:
@@ -434,19 +439,15 @@ def test_a_failed_case_summary_says_which_step_failed() -> None:
 # --- Hooks: what moves the stage ---------------------------------------------------------------
 
 
-def test_a_document_status_change_updates_its_cases_stage() -> None:
-    with (
-        patch("app.document_repository.supabase_client") as mock_client,
-        patch("app.case_stage.sync_case_stage") as sync,
-    ):
-        # id, then the status it must still be in.
-        mock_client.table.return_value.update.return_value.eq.return_value.eq.return_value.execute.return_value = (
-            MagicMock(data=[{"id": "doc-1", "case_id": "case-1"}])
-        )
-
+def test_a_document_status_change_updates_its_cases_stage(monkeypatch) -> None:
+    documents = FakeSupabase()
+    documents.add("documents", {"id": "doc-1", "case_id": "case-1", "status": "detecting"})
+    monkeypatch.setattr(document_repository, "supabase_client", documents)
+    with patch("app.case_stage.sync_case_stage") as sync:
         document_repository.mark_detected("doc-1")
 
-    sync.assert_called_once_with("case-1")
+    assert documents.rows("documents", id="doc-1")[0]["status"] == "detected"
+    sync.assert_called_once_with("case-1")  # the refresh itself has nothing stored to read back
 
 
 # --- API ---------------------------------------------------------------------------------------

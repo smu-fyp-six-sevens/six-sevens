@@ -24,7 +24,7 @@ if str(BACKEND) not in sys.path:
 
 from app.fraud_detection.layout_anomalies.extraction import (  # noqa: E402
     _extract_blocks,
-    _open_document,
+    open_document,
 )
 from app.fraud_detection.layout_anomalies.reference import (  # noqa: E402
     REFERENCES_DIR,
@@ -47,7 +47,7 @@ def main() -> int:
         parser.error("give at least two genuine copies, so labels can be told apart from values")
     copies = []
     for path in args.copies:
-        doc = _open_document(path.read_bytes())
+        doc = open_document(path.read_bytes())
         try:
             copies.append(_extract_blocks(doc))
         finally:

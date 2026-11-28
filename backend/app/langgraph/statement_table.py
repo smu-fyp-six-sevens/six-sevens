@@ -15,7 +15,7 @@ from typing import Any, cast
 
 import pymupdf
 
-from ..fraud_detection.numerical_validation.statements import _CARRY_OVER_RE
+from ..fraud_detection.numerical_validation.statements import CARRY_OVER_RE
 
 _SAME_LINE = 2.0
 _HEADER_DEPTH = 4
@@ -127,7 +127,7 @@ def _read_row(line: list[_Word], columns: _Columns) -> _Row | None:
     debit, credit, balance = cells.get("debit"), cells.get("credit"), cells.get("balance")
     text = [(y, description)] if description else []
     if debit is None and credit is None:
-        if _CARRY_OVER_RE.search(description):
+        if CARRY_OVER_RE.search(description):
             return _Row(y, {"date": date, "amount": None, "balance": balance}, text)
         raise _Unreadable("a row has no amount")
     if date is None:

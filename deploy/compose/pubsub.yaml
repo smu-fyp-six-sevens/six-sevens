@@ -6,7 +6,7 @@ services:
     ports:
       - "8085:8085"
 
-  # Creates the topic, dead-letter topic and one push subscription per role, then exits.
+  # Creates the topic, dead-letter topic and one pull subscription per role, then exits.
   pubsub-init:
     build:
       context: ../..
@@ -17,16 +17,6 @@ services:
     environment:
       PUBSUB_EMULATOR_HOST: pubsub-emulator:8085
       GOOGLE_CLOUD_PROJECT: local
-      # The three workers share one container locally; audit-metrics has its own. To debug the workers in
-      # your IDE: PUSH_HOST=host.docker.internal PUSH_PORT=8001 docker compose up --scale workers=0
-      PUSH_HOST: ${PUSH_HOST:-workers}
-      PUSH_PORT: ${PUSH_PORT:-8000}
-      PUSH_HOST_AUDIT_METRICS: audit-metrics
-      PUSH_PORT_AUDIT_METRICS: "8000"
-      # EVENT_DELIVERY=pull docker compose up: subscriptions without a push endpoint, and the workers pull (as on GKE).
-      EVENT_DELIVERY: ${EVENT_DELIVERY:-push}
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     depends_on:
       - pubsub-emulator
     restart: on-failure

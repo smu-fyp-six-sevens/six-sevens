@@ -13,7 +13,6 @@ from . import agent_versions, audit, auth, case_repository, case_stage, document
 from .config import settings
 from .events import bus, registry, types
 from .events import pull as event_pull
-from .events import push as event_push
 from .events.envelope import request_id
 from .fraud_detection.external_validation.registry_lookups import land_use
 from .fraud_detection.spelling import spelling_anomaly
@@ -60,9 +59,8 @@ for _role, _handlers in _HANDLERS.items():
     if _role in ROLES:
         registry.install(_role, _handlers)
 
-# Pub/Sub delivers this process's events by posting to /push (Cloud Run) or it pulls them (GKE, events/pull.py).
-PUSHES = not IN_PROCESS and settings.EVENT_DELIVERY == "push" and bool(registry.installed_roles())
-PULLS = not IN_PROCESS and settings.EVENT_DELIVERY == "pull" and bool(registry.installed_roles())
+# Each role this process runs pulls its own subscription (events/pull.py).
+PULLS =not IN_PROCESS and settings.EVENT_DELIVERY == "pull" and bool(registry.installed_roles())
 
 
 def check_signing_key() -> None:
@@ -83,22 +81,13 @@ def check_gateway_secret() -> None:
     if not (ROLES & _BEHIND_GATEWAY) or IN_PROCESS or os.environ.get("PUBSUB_EMULATOR_HOST"):
         return
     if not settings.GATEWAY_SECRET:
-        raise RuntimeError("GATEWAY_SECRET is empty; set it in Secret Manager (deploy/terraform/README.md)")
-
-
-def check_push_verification() -> None:
-    """A deployed service taking pushes must check Pub/Sub's token, or anyone could post it events."""
-    if not PUSHES or os.environ.get("PUBSUB_EMULATOR_HOST"):
-        return
-    if not (settings.PUSH_AUDIENCE and settings.PUSH_SERVICE_ACCOUNT):
-        raise RuntimeError("PUSH_AUDIENCE and PUSH_SERVICE_ACCOUNT must both be set (deploy/terraform/run.tf)")
+        raise RuntimeError("GATEWAY_SECRET is empty; set it in Secret Manager")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     check_signing_key()
     check_gateway_secret()
-    check_push_verification()
     logger.info("Starting roles %s with %s events", sorted(ROLES), settings.EVENT_TRANSPORT)
     metrics.set_info(ROLES)
     if settings.METRICS_PORT:
@@ -228,7 +217,7 @@ if ROLES & _BEHIND_GATEWAY and settings.GATEWAY_SECRET:
 _protected = [Depends(auth.bind_actor)]
 
 # Not in _protected: /health, /healthz, /health/db (a probe carries no session),
-# /auth/login (it issues the token) and /push (Cloud Run IAM guards it).
+# and /auth/login (it issues the token).
 app.include_router(health.router)
 
 if "api" in ROLES:
@@ -250,9 +239,6 @@ if "api" in ROLES:
 
 if "audit-metrics" in ROLES:
     app.include_router(audit_router.router, dependencies=_protected)
-
-if PUSHES:
-    app.include_router(event_push.router)
 
 
 class LoginRequest(BaseModel):

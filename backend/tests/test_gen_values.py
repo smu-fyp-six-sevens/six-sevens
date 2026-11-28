@@ -28,12 +28,11 @@ def _role(**gke) -> dict:
     }
 
 
-def _write(path: Path, pull_roles: list[str], consumers: list[str]) -> None:
+def _write(path: Path, consumers: list[str]) -> None:
     (path / "roles.json").write_text(json.dumps({
         "common_env": {"A": "b"},
         "roles": {"api": _role(), "doc-worker": _role(), "case-worker": _role(cpu="2")},
     }))
-    (path / "migration.json").write_text(json.dumps({"pull_roles": pull_roles}))
     (path / "subscriptions.json").write_text(json.dumps(consumers))
 
 
@@ -41,21 +40,14 @@ def _roles(gen) -> dict:
     return json.loads(gen.render().split("\n", 1)[1])["roles"]
 
 
-def test_a_pulled_role_that_consumes_no_events_stops_generation(gen, tmp_path) -> None:
-    _write(tmp_path, ["api"], ["doc-worker", "case-worker"])
-
-    with pytest.raises(SystemExit, match="consume no events"):
-        gen.render()
-
-
-def test_enabled_is_true_for_api_and_for_a_consumer_only_when_listed(gen, tmp_path) -> None:
-    _write(tmp_path, ["doc-worker"], ["doc-worker", "case-worker"])
+def test_consumer_marks_the_roles_that_take_events(gen, tmp_path) -> None:
+    _write(tmp_path, ["doc-worker", "case-worker"])
 
     roles = _roles(gen)
 
-    assert roles["api"]["enabled"] is True and roles["api"]["consumer"] is False
-    assert roles["doc-worker"]["enabled"] is True
-    assert roles["case-worker"]["enabled"] is False and roles["case-worker"]["consumer"] is True
+    assert roles["api"]["consumer"] is False
+    assert roles["doc-worker"]["consumer"] is True and roles["case-worker"]["consumer"] is True
+    assert all("enabled" not in role for role in roles.values())
 
 
 def test_secret_ids_are_lower_case_and_dashed(gen) -> None:
@@ -63,13 +55,13 @@ def test_secret_ids_are_lower_case_and_dashed(gen) -> None:
 
 
 def test_a_role_lists_its_secrets_with_their_ids(gen, tmp_path) -> None:
-    _write(tmp_path, [], ["doc-worker"])
+    _write(tmp_path, ["doc-worker"])
 
     assert _roles(gen)["api"]["secrets"] == [{"env": "SUPABASE_SECRET_KEY", "id": "supabase-secret-key"}]
 
 
-def test_gke_sizes_override_cloud_runs(gen, tmp_path) -> None:
-    _write(tmp_path, [], ["doc-worker"])
+def test_gke_sizes_override_the_roles_own(gen, tmp_path) -> None:
+    _write(tmp_path, ["doc-worker"])
 
     roles = _roles(gen)
 
@@ -77,7 +69,7 @@ def test_gke_sizes_override_cloud_runs(gen, tmp_path) -> None:
 
 
 def test_check_fails_on_a_stale_file(gen, tmp_path, monkeypatch) -> None:
-    _write(tmp_path, [], ["doc-worker"])
+    _write(tmp_path, ["doc-worker"])
     gen.OUT.write_text("stale")
     monkeypatch.setattr("sys.argv", ["gen_values.py", "--check"])
 
@@ -86,7 +78,7 @@ def test_check_fails_on_a_stale_file(gen, tmp_path, monkeypatch) -> None:
 
 
 def test_check_passes_on_a_file_just_written(gen, tmp_path, monkeypatch, capsys) -> None:
-    _write(tmp_path, [], ["doc-worker"])
+    _write(tmp_path, ["doc-worker"])
     monkeypatch.setattr("sys.argv", ["gen_values.py"])
     gen.main()
     monkeypatch.setattr("sys.argv", ["gen_values.py", "--check"])
@@ -97,7 +89,7 @@ def test_check_passes_on_a_file_just_written(gen, tmp_path, monkeypatch, capsys)
 
 
 def test_check_fails_when_the_file_is_missing(gen, tmp_path, monkeypatch) -> None:
-    _write(tmp_path, [], ["doc-worker"])
+    _write(tmp_path, ["doc-worker"])
     monkeypatch.setattr("sys.argv", ["gen_values.py", "--check"])
 
     with pytest.raises(SystemExit, match="out of date"):

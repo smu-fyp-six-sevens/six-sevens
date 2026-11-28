@@ -1,6 +1,6 @@
-# Local scrape config (deploy/compose/observability.yaml). `namespace` names the service, as Cloud Run's
-# Managed Prometheus sidecar does, so the Grafana dashboards work unchanged. Targets that aren't running show
-# as down; the Cloud Run and Pub/Sub panels stay empty locally.
+# Local scrape config (deploy/compose/observability.yaml). `namespace` names the service, as Managed
+# Prometheus does on GKE, so the Grafana dashboards work unchanged. Targets that aren't running show
+# as down; the GKE and Pub/Sub panels stay empty locally.
 global:
   scrape_interval: 15s
 

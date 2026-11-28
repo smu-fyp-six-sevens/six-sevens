@@ -650,6 +650,65 @@ test.describe('Case risk score @sprint4 @SCRUM-84 @SCRUM-90', () => {
     await expect(reviewCard(page).getByRole('button', { name: /Across documents/ })).toHaveCount(0);
   });
 
+  test('an officer reports a missed issue, corrects it, then removes it', async ({ page, backend }) => {
+    const theCase = await openRisk(page, backend, 'RS-006', 'findings');
+    const card = reviewCard(page);
+    const reviewsUrl = `/cases/${theCase.id}/finding-reviews`;
+    const missed = card.locator('.missed-issue-list li');
+
+    await card.getByRole('button', { name: /Across documents/ }).click();
+    await card.getByRole('button', { name: '+ Report a missed issue' }).click();
+    const form = card.locator('.missed-issue-form');
+    // A missed issue needs a check and a note before it can be saved.
+    await expect(form.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+    await form.getByRole('button', { name: 'Check That Missed It' }).click();
+    await page.getByRole('option', { name: 'Documents Differ' }).click();
+    await form.getByLabel('What Was Missed').fill('Director NRIC differs between the CBR and the NRIC');
+    await form.getByRole('button', { name: 'Save', exact: true }).click();
+
+    await expect(missed).toHaveCount(1);
+    await expect(missed.first()).toContainText('Documents Differ');
+    await expect(missed.first()).toContainText('Director NRIC differs between the CBR and the NRIC');
+    await expect(missed.first()).toContainText('Reported by');
+    await expect(card.locator('.risk-document-meta .risk-severity--missed')).toHaveText('1 missed');
+    expect(backend.requestsTo('POST', `${reviewsUrl}/missed`).map((r) => r.body)).toEqual([
+      { scope: 'case', document_id: null, check_name: 'cross_document_variance', note: 'Director NRIC differs between the CBR and the NRIC' },
+    ]);
+
+    // Correcting it files it against another check with a new note; Save changes waits for a change.
+    await missed.first().getByRole('button', { name: 'Edit' }).click();
+    await expect(form.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+    await form.getByRole('button', { name: 'Check That Missed It' }).click();
+    await page.getByRole('option', { name: 'Identity Conflict' }).click();
+    await form.getByLabel('What Was Missed').fill('Director NRIC differs');
+    await form.getByRole('button', { name: 'Save changes' }).click();
+
+    await expect(missed).toHaveCount(1);
+    await expect(missed.first()).toContainText('Identity Conflict');
+    await expect(missed.first()).toContainText('Director NRIC differs');
+    await expect(missed.first()).not.toContainText('Documents Differ');
+    const [edit] = backend.requestsTo('PATCH', new RegExp(`^${reviewsUrl}/missed-\\d+$`));
+    expect(edit.body).toEqual({ check_name: 'identity_entity_conflict', note: 'Director NRIC differs' });
+
+    // Removing asks first: cancelling keeps it, confirming takes it off the document.
+    await missed.first().getByRole('button', { name: 'Remove this missed issue' }).click();
+    const dialog = page.getByRole('alertdialog', { name: 'Remove this missed issue?' });
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(missed).toHaveCount(1);
+    expect(backend.requestsTo('DELETE', new RegExp(`^${reviewsUrl}/`))).toHaveLength(0);
+
+    await missed.first().getByRole('button', { name: 'Remove this missed issue' }).click();
+    await dialog.getByRole('button', { name: 'Remove' }).click();
+    await expect(missed).toHaveCount(0);
+    await expect(card.locator('.risk-severity--missed')).toHaveCount(0);
+    expect(backend.requestsTo('DELETE', new RegExp(`^${reviewsUrl}/missed-\\d+$`))).toHaveLength(1);
+
+    // It stays gone after a reload.
+    await page.reload();
+    await reviewCard(page).getByRole('button', { name: /Across documents/ }).click();
+    await expect(reviewCard(page).locator('.missed-issue-list li')).toHaveCount(0);
+  });
+
   test('RS-008 / CM-007 the risk summary is reached from case details, and an unscored case shows no score and no findings @RS-008 @CM-007 @sprint2 @SCRUM-83', async ({ page, backend }) => {
     const theCase = makeCase({ greenlink_case_id: 'GLDB-4008', risk: null });
     backend.cases.push(theCase);

@@ -20,7 +20,7 @@ env:
   PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
   REGION: ${{ vars.GCP_REGION || 'asia-southeast1' }}
   REGISTRY: ${{ vars.GCP_REGION || 'asia-southeast1' }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/app
-  # The only list of services in this workflow; every step reads it. Adding one: docs/ADDING_A_SERVICE.md.
+  # The only list of services in this workflow; every step reads it. Adding one: the handover guide, section 7.2.
   # Backend roles: a target each in backend/Dockerfile.
   BACKEND_ROLES: api doc-worker detection-worker case-worker audit-metrics
   # Other services, as name=Dockerfile.
@@ -358,7 +358,7 @@ jobs:
           if [ -n "$good" ]; then
             echo "Rolling back to $good"
             gcloud deploy targets rollback prod --delivery-pipeline=six-sevens --region="$REGION" --release="$good" --quiet \
-              || echo "::warning::The rollback to $good failed; roll back by hand (deploy/terraform/README.md)"
+              || echo "::warning::The rollback to $good failed; roll back by hand (handover guide, section 5.2)"
           else
             echo "::warning::No earlier release rolled out fine; nothing to roll back to"
           fi

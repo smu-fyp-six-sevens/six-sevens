@@ -17,7 +17,7 @@ from dataclasses import dataclass
 
 from ..numerical_validation.common import MONEY_TOLERANCE, format_money, table_rows
 from ..numerical_validation.models import SkippedCheck
-from ..numerical_validation.statements import _is_newest_first
+from ..numerical_validation.statements import is_newest_first
 from .models import CheckOutcome, Evidence, Place
 from .page_view import MONEY_RE, PageView, PlacedLine, PlacedRow, money, place_of
 
@@ -100,7 +100,7 @@ def check_carry_forward(pages: list[PageView], transactions: object, placed: lis
         outcome.skipped.append(SkippedCheck(check_code=CODE, reason="No balance brought or carried forward between pages"))
         return outcome
     rows = table_rows(transactions)
-    if rows and _is_newest_first(rows):
+    if rows and is_newest_first(rows):
         outcome.skipped.append(SkippedCheck(
             check_code=CODE, reason="Transactions are listed newest first; carry lines are only read oldest first",
         ))
