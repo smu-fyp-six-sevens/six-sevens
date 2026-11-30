@@ -30,8 +30,6 @@ An officer creates a **case** for a company and uploads its documents. Each docu
 
 ## 3. Following one case
 
-![Life of a document](docs/architecture/png/life-of-a-document.png)
-
 ### Login
 Named accounts in `AUTH_USERS=alice:<scrypt hash>;bob:<hash>` (no roles; `python -m scripts.hash_password alice` makes an entry; a plain-text password stops start-up). A login always runs one hash, so timing doesn't reveal names.
 - The session is an HttpOnly, Secure, `SameSite=Strict` cookie, the only credential. Writes also need an `X-Requested-With` header, which a forged cross-site request can't send.
@@ -114,8 +112,6 @@ Cost: 5 model calls (ceiling 7); a run is about 13k tokens in, 2.4k out. A case 
 - Feedback only informs: floors, citations, `bias.py` and the score are enforced in code. Each finding records which feedback it was shown.
 
 ### Checking what models return
-
-![Model proposes, code decides](docs/architecture/png/model-proposes-code-decides.png)
 
 Every reply is checked against a contract (`llm_io.validate`, models in `llm_contracts.py`) and comes out `ok`, `degraded` (bad fields dropped) or `failed` (the caller's fallback). A bad reply never crashes a run, and a check that couldn't run never counts as clean.
 
@@ -273,8 +269,6 @@ GCP project `fyp-six-sevens`, `asia-southeast1`, GKE Autopilot at `sixsevens.me`
 
 ### Releases on GKE
 
-![Release gates](docs/architecture/png/release-gates.png)
-
 ![CI and deploy](docs/architecture/png/ci-and-deploy.png)
 
 A green push to `main` builds, scans, signs and releases every image (`deploy.yml`). Cloud Deploy waits for the live site and Grafana, runs the checks through Kong, and rolls back a failed rollout. Then CI commits the release's values (`values-gitops.yaml`, `values-images.yaml`) with `[skip ci]`, and the rendered release carries Argo CD's tracking annotation, so Argo CD shows *Synced*. The build cache is GitHub's Actions cache (reads and writes give up after 2 minutes; the build step stops at 20).
@@ -285,21 +279,27 @@ A green push to `main` builds, scans, signs and releases every image (`deploy.ym
 
 Load didn't force it (a detection run's p95 is about 108 s); it is what a bank would run:
 
-| Feature | Problem it solves | Expectation it meets |
-|---|---|---|
-| Helm chart | GLDB can run it on its own Kubernetes, on-premises or any cloud | MAS outsourcing (exit, portability) |
-| Pull workers + KEDA | No time limit; scales with the queue | TRM capacity |
-| Load balancer + Cloud Armor | Nothing reaches a service directly | TRM access control; OWASP |
-| Network policies | A hijacked part can't reach the others | TRM segmentation |
-| Workload Identity, Secret Manager | No keys to leak; secrets in one audited place | TRM least privilege; PDPA |
-| Cloud NAT, static IP | One egress address to allow-list | TRM network security |
-| Cloud Deploy, signing, Binary Authorization | Every release recorded, reversible, and only our software | TRM change management, supply chain; OWASP A08 |
-| Sensibility checks | Agents going off track are seen | MAS FEAT (monitoring) |
-| Regional cluster in Singapore | Survives a zone outage; data at rest stays in Singapore | TRM; PDPA |
+| We chose | Instead of | Because | Expectation it meets |
+|---|---|---|---|
+| GKE Autopilot + one Helm chart | Cloud Run | GLDB can run the same chart on its own Kubernetes, on-premises or any cloud; no nodes to patch | MAS outsourcing (exit, portability) |
+| Pub/Sub pull subscriptions | HTTP calls between services | No time limit on a run; a crashed worker's work is redelivered | TRM availability |
+| KEDA on queue backlog | CPU autoscaling | Workers wait on Claude, not CPU; what is waiting is the real signal | TRM capacity |
+| Load balancer + Cloud Armor + Kong | Public service URLs | Attacks stop at the edge; nothing reaches a service directly | TRM access control; OWASP |
+| Default-deny network policies | An open pod network, a service mesh | A hijacked part can't reach the others | TRM segmentation |
+| Workload Identity, Secret Manager | JSON keys, env files | No keys to leak; each secret read only by its role, in one audited place | TRM least privilege; PDPA |
+| Cloud NAT, static IP | Ephemeral node addresses | One egress address to allow-list | TRM network security |
+| Trivy, cosign, SBOM, Binary Authorization | Trusting the registry | The cluster runs only images CI scanned and signed | Supply chain; OWASP A08 |
+| Cloud Deploy + Argo CD (watch only) | `kubectl apply` from CI | Every release recorded, checked live, one step to roll back; git shows what runs | TRM change management |
+| Supabase, outside the cluster | Postgres in the cluster | Pods are disposable; backups and restore don't depend on GKE | TRM recovery (RTO 1 hour) |
+| Regional cluster in Singapore | One zone, a US region | Survives a zone outage; data at rest stays in Singapore | TRM; PDPA |
+| Bounded agents, checked by code | One free-form agent | The model proposes, code verifies every claim, the score is computed | MAS FEAT (fairness, accountability) |
+| Sensibility checks | Trusting agent output | Agents going off track are seen | MAS FEAT (monitoring) |
 
 GLDB's platform is unknown, so GKE stands in for the bank's own Kubernetes: the chart is what its platform team would install, with no code changes. No staging (a second project from the same Terraform, 3–5 days, if needed); no release approval step (every release is one step to roll back).
 
 ### Measured
+
+![Resilience, tested](docs/architecture/png/resilience-tested.png)
 
 - **Load test** (`deploy/loadtest/`, Claude replaced by waits, Supabase in memory, costs nothing): 10 officers uploading 30 documents in one minute all finished within 11 minutes, no failures, every request under 0.1 s. Detection is the queue: one worker clears about 3 documents a minute, so KEDA adds a second.
 - **Failure tests** (production, synthetic cases):

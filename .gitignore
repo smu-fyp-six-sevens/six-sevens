@@ -50,3 +50,6 @@ deploy/terraform/tfplan
 deploy/terraform/*.tfplan
 deploy/terraform/set-secrets.ps1
 ignore_mds/
+
+# Brand icons for build_diagrams.py (embedded in the .drawio)
+docs/architecture/icons/
