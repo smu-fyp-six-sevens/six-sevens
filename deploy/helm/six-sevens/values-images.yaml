@@ -4,8 +4,8 @@ images:
   grafana: asia-southeast1-docker.pkg.dev/fyp-six-sevens/app/grafana@sha256:cf9a0ab1ce7f02524f03678c22627016d6568fd7c3f9af3df015aba58e8bd023
   kong: asia-southeast1-docker.pkg.dev/fyp-six-sevens/app/kong@sha256:188de3a3f4520789af7bdddbf6249b8c90a2a4bddce2b8844d15f836cc754a18
   backend:
-    api: asia-southeast1-docker.pkg.dev/fyp-six-sevens/app/api@sha256:8d92e8ea3185c1e5947fe1aa0bf57c8bcc829e69f91d61f11755e5da08d4714b
-    audit-metrics: asia-southeast1-docker.pkg.dev/fyp-six-sevens/app/audit-metrics@sha256:22da4f00e2fed2f80c9d1cffa8208cbf5013abd7ac5bebab01445189c5bddb19
-    case-worker: asia-southeast1-docker.pkg.dev/fyp-six-sevens/app/case-worker@sha256:402ae366e975cc197d2911d1ed617ac999816385da627daa54149080cfbd4a56
-    detection-worker: asia-southeast1-docker.pkg.dev/fyp-six-sevens/app/detection-worker@sha256:fc7b79f349054e95bb9a535f7f6e67aeaf495f9427d69971db201e804d203efc
-    doc-worker: asia-southeast1-docker.pkg.dev/fyp-six-sevens/app/doc-worker@sha256:72dfe0b5a7cba0143e7f6ef0a88337b96250a43e333f9b786ea07d2738159230
+    api: asia-southeast1-docker.pkg.dev/fyp-six-sevens/app/api@sha256:1a31f136d8c5a1a85a2454b2975f19d6b4110cd6bc7f0c8c99a4c00db1897f6c
+    audit-metrics: asia-southeast1-docker.pkg.dev/fyp-six-sevens/app/audit-metrics@sha256:31b66ad37eec72d58a6ab898cf2e15dc4ab938aaed37932e20b0e2fe63b435c9
+    case-worker: asia-southeast1-docker.pkg.dev/fyp-six-sevens/app/case-worker@sha256:2b8f53d2d01323239b894f4c5e7f67c42f939fc448529a7c1f74c51471df7df9
+    detection-worker: asia-southeast1-docker.pkg.dev/fyp-six-sevens/app/detection-worker@sha256:d55967dadad31ac19f5541884eb23f013f632faab6314f5ed457d8d329998e54
+    doc-worker: asia-southeast1-docker.pkg.dev/fyp-six-sevens/app/doc-worker@sha256:0443d42729edb7419dbbaa7820da98e297726c629aa389e38b755212db762f73
