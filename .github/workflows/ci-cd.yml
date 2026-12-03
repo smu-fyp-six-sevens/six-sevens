@@ -1,22 +1,7 @@
 name: CI/CD
 
+# Manual only since the cloud was shut down (3 Dec 2026); restore push and pull_request to resume CI/CD.
 on:
-  push:
-    branches:
-      - main
-    # A push of only docs, workflow files or .gitignore neither tests nor redeploys anything.
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - '.github/workflows/**'
-      - '.gitignore'
-  # A PR of only docs, workflow files or .gitignore runs nothing either.
-  pull_request:
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - '.github/workflows/**'
-      - '.gitignore'
   workflow_dispatch:
 
 permissions:

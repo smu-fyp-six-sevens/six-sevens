@@ -5,26 +5,8 @@ name: Helm chart
 # - kind (only when something it exercises changed, or by hand): the chart on kind (its network
 #   plugin enforces network policies) against the Pub/Sub emulator and a stub Supabase. About 8-10 minutes with a warm image cache.
 # No Claude, no Google credentials, no real data.
+# Manual only since the cloud was shut down (3 Dec 2026).
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'deploy/helm/**'
-      - 'deploy/terraform/roles.json'
-      - 'deploy/terraform/subscriptions.json'
-      - 'deploy/kong/**'
-      - 'backend/app/events/**'
-      - 'backend/Dockerfile'
-      - '.github/workflows/helm.yml'
-  pull_request:
-    paths:
-      - 'deploy/helm/**'
-      - 'deploy/terraform/roles.json'
-      - 'deploy/terraform/subscriptions.json'
-      - 'deploy/kong/**'
-      - 'backend/app/events/**'
-      - 'backend/Dockerfile'
-      - '.github/workflows/helm.yml'
   workflow_dispatch:
 
 permissions:
