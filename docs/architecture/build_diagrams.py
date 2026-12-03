@@ -50,9 +50,9 @@ def image_uri(name: str) -> str:
 
 
 class Page:
-    def __init__(self, name: str, width: int, height: int, title_px: int = 16, detail_px: int = 13):
+    def __init__(self, name: str, width: int, height: int, title_px: int = 16, detail_px: int = 13, tag_px: int = 11):
         self.name, self.width, self.height = name, width, height
-        self.title_px, self.detail_px = title_px, detail_px
+        self.title_px, self.detail_px, self.tag_px = title_px, detail_px, tag_px
         self.cells: list[str] = []
         self.geo: dict[str, tuple[int, int, int, int]] = {}
         self.n = 1
@@ -81,7 +81,7 @@ class Page:
     def label(self, title, detail="", tag="", title_px=None, detail_px=None):
         tp, dp = title_px or self.title_px, detail_px or self.detail_px
         return (
-            (f"<font style='font-size:11px;color:#777777'>{tag}</font><br>" if tag else "")
+            (f"<font style='font-size:{self.tag_px}px;color:#777777'>{tag}</font><br>" if tag else "")
             + f"<b style='font-size:{tp}px'>{title}</b>"
             + (f"<br><font style='font-size:{dp}px'>{detail}</font>" if detail else "")
         )
@@ -196,67 +196,67 @@ ARCH_LEGEND = [("edge", "Front door"), ("service", "Service behind Kong"), ("wor
 
 def system_architecture() -> Page:
     """Services talk only through one topic and the database; nothing reaches a worker directly."""
-    p = Page("1 System architecture", 1640, 800)
-    officer = p.box("user", "Loan officer", "browser", 40, 80, 120, 80)
-    lb = p.box("edge", "Load balancer", "Cloud Armor in front:<br>WAF rules, rate limits", 220, 60, 220, 120, icon="googlecloud")
-    kong = p.box("edge", "Kong", "API gateway", 500, 60, 200, 60, icon="kong")
-    fe = p.box("service", "frontend", "React on nginx", 500, 140, 200, 60, icon="react")
-    audit = p.box("service", "audit-metrics", "audit trail, cost totals,<br>stuck-work sweeper", 780, 60, 240, 110, icon="fastapi")
-    api = p.box("service", "api", "officer actions, uploads,<br>live updates (WebSocket)", 1080, 60, 240, 110, icon="fastapi")
-    sched = p.box("external", "Cloud Scheduler", "every 5 minutes", 40, 200, 160, 60)
+    p = Page("1 System architecture", 1260, 830)
+    officer = p.box("user", "Loan officer", "browser", 40, 70, 100, 70)
+    lb = p.box("edge", "Load balancer", "Cloud Armor:<br>WAF rules,<br>rate limits", 170, 60, 160, 110, icon="googlecloud")
+    kong = p.box("edge", "Kong", "API gateway", 370, 60, 150, 60, icon="kong")
+    fe = p.box("service", "frontend", "React on nginx", 370, 140, 150, 60, icon="react")
+    audit = p.box("service", "audit-metrics", "audit trail, cost totals,<br>stuck-work sweeper", 560, 60, 190, 110, icon="fastapi")
+    api = p.box("service", "api", "officer actions, uploads,<br>live updates (WebSocket)", 790, 60, 190, 110, icon="fastapi")
+    sched = p.box("external", "Cloud Scheduler", "every 5 minutes", 40, 220, 150, 60)
     bus = p.box("bus", "Pub/Sub topic: domain-events",
-                "a filtered pull subscription per role · retried, then dead-lettered after 5 tries", 40, 300, 1280, 60,
+                "a filtered pull subscription per role · retried, then dead-lettered after 5 tries", 40, 320, 940, 60,
                 icon="googlepubsub")
-    workers = p.group("Private workers", 40, 400, 920, 180)
-    doc = p.box("worker", "doc-worker", "OCR, classify, extract;<br>rules first, Claude only if needed", 60, 440, 280, 110, icon="langchain")
-    det = p.box("worker", "detection-worker", "lead agent + 3 specialists,<br>13 forensic checks in code", 360, 440, 280, 110, icon="langchain")
-    case = p.box("worker", "case-worker", "cross-document checks;<br>code verifies every verdict", 660, 440, 280, 110, icon="langchain")
-    keda = p.box("gcp", "KEDA", "adds workers while<br>events are waiting", 1020, 400, 300, 80, icon="keda")
-    regs = p.box("external", "Public registries", "data.gov.sg, URA, OneMap", 1020, 500, 300, 70)
-    claude = p.box("external", "Claude API", "Sonnet and Haiku · every reply checked in code · spend capped per case",
-                   40, 640, 920, 60, icon="claude")
-    supa = p.box("data", "Supabase", "Postgres<br><br>private file storage<br><br>Realtime row changes", 1400, 60, 200, 640, icon="supabase")
+    workers = p.group("Private workers", 40, 420, 940, 180)
+    doc = p.box("worker", "doc-worker", "OCR, classify, extract;<br>rules first, Claude<br>only if needed", 60, 450, 280, 120, icon="langchain")
+    det = p.box("worker", "detection-worker", "lead agent + 3 specialists,<br>13 forensic checks in code", 370, 450, 280, 120, icon="langchain")
+    case = p.box("worker", "case-worker", "cross-document checks;<br>code verifies every verdict", 680, 450, 280, 120, icon="langchain")
+    keda = p.box("gcp", "KEDA", "scales on backlog", 1040, 420, 180, 50, icon="keda")
+    claude = p.box("external", "Claude API", "Sonnet and Haiku", 1040, 490, 180, 50, icon="claude")
+    regs = p.box("external", "Public registries", "data.gov.sg, URA, OneMap", 1040, 560, 180, 50)
+    supa = p.box("data", "Supabase", "Postgres · private file storage · Realtime row changes (to api, then the officer's screen)",
+                 40, 680, 1180, 70, icon="supabase")
 
-    p.across(officer, lb, 120, "HTTPS")
+    p.across(officer, lb, 110, "HTTPS")
     p.across(lb, kong, 90)
-    p.across(lb, fe, 170)
+    p.across(lb, fe, 160)
     p.across(kong, audit, 90, "/audit")
-    p.link(kong, api, (600, 60), (1200, 60), "API calls", points=[(600, 30), (1200, 30)])
-    p.across(api, supa, 100, "reads, writes,<br>Realtime")
-    p.down(api, bus, 1200, "commands")
-    p.down(bus, audit, 900, "every event", both=True)
-    p.down(sched, bus, 120, "sweep")
-    for w, x, text in [(doc, 200, "uploaded → analyzed"), (det, 500, "approved → detected"), (case, 800, "requested → completed")]:
+    p.link(kong, api, (440, 60), (880, 60), "API calls", points=[(440, 30), (880, 30)])
+    p.link(api, supa, (980, 110), (1010, 680), points=[(1010, 110)], dashed=True, both=True)
+    p.down(api, bus, 880, "commands")
+    p.down(bus, audit, 650, "every event", both=True)
+    p.down(sched, bus, 110, "sweep")
+    for w, x, text in [(doc, 200, "uploaded → analyzed"), (det, 510, "approved → detected"), (case, 820, "requested → completed")]:
         p.down(bus, w, x, text, both=True)
-        p.down(w, claude, x, dashed=True)
+        p.down(w, supa, x, "reads, writes" if w == doc else "", dashed=True, both=True)
     p.across(keda, workers, 440, "scales", dashed=True)
-    p.across(workers, regs, 540, "lookups", dashed=True)
-    p.link(workers, supa, (940, 580), (1400, 610), "status, fields, findings", points=[(940, 610)], dashed=True, both=True)
-    p.legend(40, 750, ARCH_LEGEND)
+    p.across(workers, claude, 510, "calls", dashed=True)
+    p.across(workers, regs, 580, "lookups", dashed=True)
+    p.legend(40, 790, ARCH_LEGEND, 190)
     return p
 
 
 def gcp_infrastructure() -> Page:
     """Where each piece runs on Google Cloud."""
-    p = Page("2 GCP infrastructure", 1860, 860, 15, 12)
-    officers = p.box("user", "Loan officers", "browser", 40, 100, 130, 60)
-    p.region("Google Cloud · project fyp-six-sevens · all of it in Terraform", 200, 40, 1380, 790, "#ffffff", icon="googlecloud")
-    p.icon("terraform", 1540, 44, 20)
+    p = Page("2 GCP infrastructure", 1180, 1010, 14, 12)
+    officers = p.box("user", "Loan officers", "browser", 40, 100, 120, 60)
+    p.region("Google Cloud · project fyp-six-sevens · all of it in Terraform", 190, 40, 960, 840, "#ffffff", icon="googlecloud")
+    p.icon("terraform", 1120, 44, 20)
     lb = p.box("edge", "Global load balancer + Cloud Armor",
-               "sixsevens.me · api. · grafana. · managed certificate · WAF rules · per-address rate limits", 230, 100, 1320, 60)
-    p.region("asia-southeast1 (Singapore)", 220, 180, 1340, 630)
-    p.group("GKE Autopilot (regional)", 240, 220, 1300, 300, icon="gke")
-    p.box("ops", "Argo CD", "watches git, shows drift", 260, 270, 180, 60, icon="argo")
-    fe = p.box("gcp", "frontend", "nginx", 470, 270, 160, 60, icon="nginx")
-    kong = p.box("gcp", "kong", "the only way in", 660, 270, 160, 60, icon="kong")
-    keda = p.box("gcp", "KEDA", "scales on backlog", 1000, 270, 170, 60, icon="keda")
-    graf = p.box("gcp", "grafana", "5 dashboards", 1340, 270, 180, 60, icon="grafana")
-    api = p.box("gcp", "api", "1–2 pods", 470, 410, 160, 60, icon="fastapi")
-    audit = p.box("gcp", "audit-metrics", "+ sweeper", 660, 410, 160, 60, icon="fastapi")
-    wg = p.group("Workers", 880, 380, 640, 110)
-    workers = [(p.box("gcp", name, size, x, 410, 190, 60), x + 90) for name, size, x in [
-        ("doc-worker", "1 vCPU · 4 GiB", 900), ("detection-worker", "1 vCPU · 4 GiB", 1110), ("case-worker", "0.5 vCPU · 2 GiB", 1320)]]
-    bus = p.box("bus", "Pub/Sub", "domain-events · a filtered pull subscription per role · dead-letter topic", 260, 560, 1260, 60,
+               "sixsevens.me · api. · grafana. · managed certificate · WAF rules · rate limits", 220, 100, 900, 60)
+    p.region("asia-southeast1 (Singapore)", 210, 180, 920, 680)
+    p.group("GKE Autopilot (regional)", 230, 220, 880, 320, icon="gke")
+    p.box("ops", "Argo CD", "shows drift from git", 250, 270, 150, 60, icon="argo")
+    fe = p.box("gcp", "frontend", "nginx", 430, 270, 140, 60, icon="nginx")
+    kong = p.box("gcp", "kong", "the only way in", 600, 270, 140, 60, icon="kong")
+    keda = p.box("gcp", "KEDA", "scales on backlog", 770, 270, 140, 60, icon="keda")
+    graf = p.box("gcp", "grafana", "5 dashboards", 940, 270, 140, 60, icon="grafana")
+    api = p.box("gcp", "api", "1–2 pods", 250, 430, 140, 60, icon="fastapi")
+    audit = p.box("gcp", "audit-metrics", "+ sweeper", 410, 430, 140, 60)
+    wg = p.group("Workers", 570, 400, 520, 120)
+    workers = [(p.box("gcp", name, size, x, 430, 160, 60), x + 80) for name, size, x in [
+        ("doc-worker", "1 vCPU · 4 GiB", 580), ("detection-worker", "1 vCPU · 4 GiB", 750), ("case-worker", "0.5 vCPU · 2 GiB", 920)]]
+    bus = p.box("bus", "Pub/Sub", "domain-events · a filtered pull subscription per role · dead-letter topic", 250, 580, 840, 60,
                 icon="googlepubsub")
     row = [
         ("Cloud Scheduler", "sweep every 5 min"), ("Artifact Registry", "images by digest"),
@@ -264,52 +264,27 @@ def gcp_infrastructure() -> Page:
         ("Secret Manager", "mounted as files"), ("Cloud Monitoring", "metrics, uptime, SLOs"),
         ("BigQuery", "billing export"), ("Cloud NAT", "one static egress IP"),
     ]
-    ids = [p.box("data" if t == "BigQuery" else "gcp", t, d, 240 + i * 160, 690, 150, 70) for i, (t, d) in enumerate(row)]
+    ids = [p.box("data" if t == "BigQuery" else "gcp", t, d, 240 + (i % 4) * 220, 680 + (i // 4) * 90, 200, 70,
+                 icon="bigquery" if t == "BigQuery" else None) for i, (t, d) in enumerate(row)]
     sched, nat = ids[0], ids[-1]
-    anthropic = p.box("external", "Anthropic API", "Claude Sonnet and Haiku", 1620, 240, 200, 70, icon="claude")
-    regs = p.box("external", "Gov registries", "data.gov.sg, URA, OneMap", 1620, 350, 200, 60)
-    supa = p.box("data", "Supabase", "Postgres, Storage, Realtime", 1620, 450, 200, 60, icon="supabase")
+    outside = [p.box("external", "Anthropic API", "Claude Sonnet and Haiku", 430, 930, 200, 60, icon="claude"),
+               p.box("external", "Gov registries", "data.gov.sg, URA, OneMap", 670, 930, 200, 60),
+               p.box("data", "Supabase", "Postgres, Storage, Realtime", 910, 930, 200, 60, icon="supabase")]
 
     p.across(officers, lb, 130, "HTTPS")
-    p.down(lb, fe, 550, "sixsevens.me")
-    p.down(lb, kong, 740, "api.")
-    p.down(lb, graf, 1430, "grafana.")
-    p.link(kong, api, (690, 330), (550, 410), points=[(690, 370), (550, 370)])
-    p.down(kong, audit, 790, "/audit")
-    p.down(keda, wg, 1090, "scales", dashed=True)
-    p.down(api, bus, 550, "publish")
-    p.down(bus, audit, 740, "every event", both=True)
+    p.down(lb, fe, 500, "sixsevens.me")
+    p.down(lb, kong, 670, "api.")
+    p.down(lb, graf, 1010, "grafana.")
+    p.link(kong, api, (620, 330), (320, 430), points=[(620, 360), (320, 360)])
+    p.link(kong, audit, (700, 330), (480, 430), "/audit", points=[(700, 380), (480, 380)])
+    p.down(keda, wg, 840, "scales", dashed=True)
+    p.down(api, bus, 320, "publish")
+    p.down(bus, audit, 480, "every event", both=True)
     for w, x in workers:
         p.down(bus, w, x, "pull, publish", both=True)
-    p.down(sched, bus, 320, "sweep")
-    p.link(wg, anthropic, (1520, 430), (1620, 280), "Claude calls", points=[(1590, 430), (1590, 280)], dashed=True)
-    p.link(nat, supa, (1510, 720), (1620, 480), "HTTPS", points=[(1600, 720), (1600, 480)], dashed=True)
-    p.link(nat, regs, (1510, 720), (1620, 380), points=[(1600, 720), (1600, 380)], dashed=True)
-    return p
-
-
-def resilience() -> Page:
-    """Each failure we forced, what absorbed it, and what we measured."""
-    p = Page("3 Resilience, tested", 1580, 760, 17, 14)
-    cols = [(40, 420, "What we did"), (530, 520, "What handled it"), (1120, 420, "Result")]
-    for x, w, head in cols:
-        p.text(f"<b>{head}</b>", x, 30, w, 30, "fontSize=18;")
-    rows = [
-        ("ON PRODUCTION", "Killed a detection pod mid-run", "The message was never acknowledged,<br>so Pub/Sub redelivered it", "Run resumed and finished", "15 min"),
-        ("ON PRODUCTION", "Sent 10 documents at once", "KEDA saw the backlog and added a pod", "2nd pod at ~3 min, then back to 1", ""),
-        ("ON PRODUCTION", "Took audit-metrics down for 5 min", "Its events waited in its own subscription", "No events lost", "1 min"),
-        ("ON PRODUCTION", "Sent a malformed message", "5 delivery tries, then the dead-letter topic", "Dead-lettered, alert emailed", "9 min"),
-        ("ON PRODUCTION", "Lost an event", "The sweeper found work past its time limit", "Reprocessed", "5 min"),
-        ("DR DRILL", "Restored Supabase from a dump", "Throwaway Postgres, row counts compared", "13 tables, 985 rows back", "10.4 s"),
-        ("LOAD TEST", "10 officers, 30 uploads in a minute", "The queue and KEDA (Claude stubbed)", "All finished, no failures,<br>every request under 0.1 s", ""),
-    ]
-    for i, (tag, did, handled, result, took) in enumerate(rows):
-        y = 80 + i * 90
-        a = p.box("fail", did, "", 40, y, 420, 70, tag)
-        b = p.plain("code", handled, 530, y, 520, 70)
-        c = p.box("pass", result, f"recovered in {took}" if took else "", 1120, y, 420, 70)
-        p.across(a, b, y + 40)
-        p.across(b, c, y + 40)
+    p.down(sched, bus, 340, "sweep")
+    for i, ext in enumerate(outside):
+        p.elbow(nat, ext, 900, "one static IP" if i == 0 else "", dashed=True)
     return p
 
 
@@ -371,10 +346,11 @@ def observability() -> Page:
 
 def ci_and_deploy() -> Page:
     """Every push runs the checks in parallel; a green push to main goes through each release gate in turn."""
-    p = Page("6 CI and deploy", 1600, 760, 16, 13)
-    trigger = p.event("<b>Push or pull request</b>", 600, 30, 400, 60)
-    p.icon("github", 630, 44, 32)
-    p.icon("githubactions", 938, 44, 32)
+    # Large type: this page is shown full-width on a slide.
+    p = Page("6 CI and deploy", 1640, 880, 22, 17, 14)
+    trigger = p.event("<b>Push or pull request</b>", 580, 30, 480, 70)
+    p.icon("github", 610, 47, 36)
+    p.icon("githubactions", 994, 47, 36)
     jobs = [
         ("Backend", "ci-cd.yml", "ruff lint<br>pyright, no suppressions allowed<br>openapi.json matches the code<br>pytest: 3,990 tests, 85% coverage floor",
          ["python", "ruff", "pytest"]),
@@ -388,17 +364,17 @@ def ci_and_deploy() -> Page:
     ]
     ids = []
     for i, (title, tag, steps, logos) in enumerate(jobs):
-        x = 40 + i * 390
-        jid = p.box("code", title, steps, x, 140, 360, 180, tag, LEFT + "fontSize=13;")
+        x = 40 + i * 400
+        jid = p.box("code", title, steps, x, 150, 380, 250, tag, LEFT + "fontSize=17;")
         for k, logo in enumerate(logos):
-            p.icon(logo, x + 14 + k * 40, 278, 28)
+            p.icon(logo, x + 14 + k * 44, 354, 32)
         if title == "Security":
-            p.icon("checkov", x + 94, 284, 90, 18)
-        p.elbow(trigger, jid, 115)
+            p.icon("checkov", x + 102, 361, 100, 20)
+        p.elbow(trigger, jid, 125)
         ids.append(jid)
-    gate = p.event("<b>All green, on main</b><font style='font-size:13px'><br>backend, frontend and security</font>", 520, 370, 560, 60)
+    gate = p.event("<b>All green, on main</b><font style='font-size:17px'><br>backend, frontend and security</font>", 520, 450, 600, 70)
     for jid in ids[:3]:
-        p.elbow(jid, gate, 345)
+        p.elbow(jid, gate, 425)
     steps = [
         ("Build", "one image per service,<br>tagged with the commit", "docker"),
         ("Trivy scan", "a fixable high or<br>critical blocks", "trivy"),
@@ -408,33 +384,34 @@ def ci_and_deploy() -> Page:
         ("Rolled out on GKE", "live-site checks<br>through Kong", "gke"),
         ("Recorded in git", "digests committed;<br>Argo CD shows Synced", "argo"),
     ]
-    chain = [p.card("gcp", t, d, 40 + i * 220, 480, 180, 140, logo) for i, (t, d, logo) in enumerate(steps)]
-    p.elbow(gate, chain[0], 455)
+    chain = [p.card("gcp", t, d, 60 + i * 220, 580, 200, 180, logo) for i, (t, d, logo) in enumerate(steps)]
+    p.elbow(gate, chain[0], 550)
     for a, b in zip(chain, chain[1:]):
-        p.across(a, b, 550)
-    back = p.box("fail", "Rolled back", "to the last good release", 1140, 670, 180, 70)
-    p.down(chain[5], back, 1230, "check fails", dashed=True)
+        p.across(a, b, 670)
+    back = p.box("fail", "Rolled back", "to the last good release", 1140, 790, 240, 80)
+    p.down(chain[5], back, 1260, "check fails", dashed=True)
     return p
 
 
 def one_chart() -> Page:
     """Portability: the chart that runs production is the one a bank's platform team would install."""
-    p = Page("7 One chart, any Kubernetes", 1320, 640, 20, 15)
+    p = Page("7 One chart, any Kubernetes", 1180, 480, 20, 15)
     chart = p.box("code", "One Helm chart", "deploy/helm/six-sevens<br>roles from roles.json · network policies · pod security",
-                  340, 40, 600, 120, icon="helm")
+                  310, 40, 560, 100, icon="helm")
     targets = [
         ("noai", "kind, in CI", "values-kind.yaml<br>Pub/Sub emulator, stub Supabase<br>must-pass and must-block calls", "EVERY CHART CHANGE", "kubernetes"),
         ("gcp", "GKE Autopilot", "values-prod.yaml<br>Cloud Deploy releases<br>KEDA · Cloud Armor · Binary Authorization", "PRODUCTION TODAY", "gke"),
         ("officer", "GLDB's own Kubernetes", "its own values file<br>its ingress and secrets<br>Argo CD releases from git", "ON-PREMISES OR ANY CLOUD", "kubernetes"),
     ]
     for i, (kind, title, detail, tag, logo) in enumerate(targets):
-        t = p.box(kind, title, detail, 40 + i * 430, 280, 380, 180, tag, icon=logo)
-        p.elbow(chart, t, 240)
-    p.bar("<b>No code changes between them:</b> the same signed images; only the values file differs", 40, 510, 1240, 70)
+        # The middle target sits under the chart's centre, so the shared trunk drops straight into it.
+        t = p.box(kind, title, detail, 40 + i * 380, 220, 340, 130, tag, icon=logo)
+        p.elbow(chart, t, 180)
+    p.bar("<b>No code changes between them:</b> the same signed images; only the values file differs", 40, 390, 1100, 60)
     return p
 
 
-pages = [system_architecture(), gcp_infrastructure(), resilience(), stuck_work(), observability(), ci_and_deploy(), one_chart()]
+pages = [system_architecture(), gcp_infrastructure(), stuck_work(), observability(), ci_and_deploy(), one_chart()]
 OUT.parent.mkdir(parents=True, exist_ok=True)
 OUT.write_text('<mxfile host="app.diagrams.net" type="device">' + "".join(pg.xml() for pg in pages) + "</mxfile>\n", encoding="utf-8")
 print(f"wrote {OUT} with {len(pages)} pages")

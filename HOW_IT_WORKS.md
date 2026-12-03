@@ -24,6 +24,8 @@ An officer creates a **case** for a company and uploads its documents. Each docu
 | AI | Claude: Sonnet classifies, extracts, leads detection and plans and judges the case analysis; Haiku runs the specialists, second-opinion classifier, evidence requests, adverse media and summary | `app/langgraph`, `app/case_pipeline` |
 | Agent framework | LangGraph: each workflow is a graph of steps | same |
 
+![Tech stack](docs/architecture/png/Tech-stack.png)
+
 `ROLE` picks what a process runs. Locally `uvicorn app.main:app` runs every role in one process with in-memory events (`ROLE=all`, `EVENT_TRANSPORT=inprocess`; work in flight is lost on restart). In compose and on GKE each role is its own container and events go through Pub/Sub (the emulator in compose); each worker pulls its own subscription.
 
 ---
@@ -223,7 +225,7 @@ detection doc=a25f9fc4 -> 12 supabase (...) | 11 claude (26601 in / 3008 out tok
 
 **Stuck work** (`sweeper.py`).
 
-![Stuck work recovery](docs/architecture/png/stuck-work.png)
+![Stuck work recovery](docs/architecture/png/stuck-work-recovery.png)
 
 - Cloud Scheduler publishes `sweep.requested` every 5 minutes; audit-metrics runs the sweeper.
 - Stuck means uploaded or queued over 5 minutes (event lost), processing or detecting over 10 (run died), a case analysis running over 15.
@@ -298,8 +300,6 @@ Load didn't force it (a detection run's p95 is about 108 s); it is what a bank w
 GLDB's platform is unknown, so GKE stands in for the bank's own Kubernetes: the chart is what its platform team would install, with no code changes. No staging (a second project from the same Terraform, 3–5 days, if needed); no release approval step (every release is one step to roll back).
 
 ### Measured
-
-![Resilience, tested](docs/architecture/png/resilience-tested.png)
 
 - **Load test** (`deploy/loadtest/`, Claude replaced by waits, Supabase in memory, costs nothing): 10 officers uploading 30 documents in one minute all finished within 11 minutes, no failures, every request under 0.1 s. Detection is the queue: one worker clears about 3 documents a minute, so KEDA adds a second.
 - **Failure tests** (production, synthetic cases):

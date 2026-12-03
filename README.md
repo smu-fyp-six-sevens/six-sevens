@@ -2,6 +2,10 @@
 
 Agentic fraud detection for corporate loan documents: SMU IS484 Final Year Project with Green Link Digital Bank (GLDB). Officers upload a case's documents; the system classifies and extracts each one, runs a detection agent on those the officer approves, then analyses and scores the whole case. Credit scoring and offers are out of scope.
 
+🏆 **Winner of the Dell Cloud Native award** (2 Dec 2026).
+
+Production (`sixsevens.me`, GKE Autopilot) was shut down after the award; Terraform and the handover guide rebuild it.
+
 ![System architecture](docs/architecture/png/system-architecture.png)
 
 | Where | What |

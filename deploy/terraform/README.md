@@ -2,6 +2,8 @@
 
 Project `fyp-six-sevens`, `asia-southeast1`. Terraform makes the cloud pieces; the Helm chart (`deploy/helm`) makes everything inside the cluster. Set-up from scratch, problems and their fixes, adding a service and maintenance: `docs/Six_Sevens_Go-Live_Handover_Guide.docx` (sections 5–7). Design: `HOW_IT_WORKS.md` §9. Commands are for cmd, from the repository root.
 
+**Shut down on 3 Dec 2026:** the project was deleted, the billing account closed and the repository variable `GKE_ENABLED` set to false. Nothing below is running. To rebuild, follow the handover guide's set-up with a **new project ID** (a deleted ID can't be reused): set `project_id` in `terraform.tfvars`, create the state bucket, `terraform apply`, update the repository variables `GCP_PROJECT_ID`, `GCP_WIF_PROVIDER` and `GCP_DEPLOYER_SA`, re-add the secrets `SNYK_TOKEN` and `DATA_GOV_SG_API_KEY`, then set `GKE_ENABLED` to true.
+
 `terraform apply` is manual and comes **before** a push that needs it.
 
 | File | What |
@@ -34,4 +36,6 @@ On production, synthetic documents, one at a time (about $1–2 of Claude in all
 
 About S$20–21 a day with everything on and every worker at 1; each push about S$1–2 more. Container Scanning stays disabled (Trivy scans in the deploy).
 
-**Shutting down after 2 Dec:** set the repository variable `GKE_ENABLED` to false, then `gke_enabled = false` in `terraform.tfvars` and `terraform apply`. The KMS key ring stays (key rings can't be deleted).
+**Shutting down:**
+- **To pause:** set `GKE_ENABLED` to false, then `gke_enabled = false` in `terraform.tfvars` and `terraform apply`. The KMS key ring stays, since key rings can't be deleted.
+- **To remove everything:** run `gcloud projects delete <project-id>`. The billing budget belongs to the billing account, so delete it separately (`gcloud billing budgets delete`).
